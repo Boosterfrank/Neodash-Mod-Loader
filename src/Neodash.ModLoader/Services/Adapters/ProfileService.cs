@@ -33,23 +33,30 @@ public sealed class ProfileService(IGameService game) : IProfileService
     public ProfileSwitchResult CommitSwitch(ProfileSwitchPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        game.EnsureClosed(plan.GamePath);
-        List<string> errors = ModManager.ApplyEnabledMods(plan.GamePath, plan.Target.EnabledMods);
-        if (errors.Count > 0)
-        {
-            return new ProfileSwitchResult(false, "Couldn't switch profiles", $"Your mods were left as they were in \"{plan.PreviousProfile}\".", errors);
-        }
-
         try
         {
-            ProfileManager.SetActiveProfile(plan.Target, plan.GamePath);
+            // A missing-mod prompt can leave the plan pending while the workspace changes.
+            if (!ModOperations.SameGame(game.RequirePath(), plan.GamePath) ||
+                ActiveProfile.Name != plan.PreviousProfile || !Profiles.Contains(plan.Target))
+                return new ProfileSwitchResult(false, "Couldn't switch profiles",
+                    "The game folder or profile changed. Review My mods and switch profiles again.");
+
+            ProfileManager.EnsureWritable();
+            ProfileManager.EnsureProfileGamePath(plan.Target, plan.GamePath);
+            game.EnsureClosed(plan.GamePath);
+            ModStateTransactions.ApplySelection(plan.GamePath, plan.Target.EnabledMods, plan.PreviousEnabled,
+                () => ProfileManager.SetActiveProfile(plan.Target, plan.GamePath));
             return new ProfileSwitchResult(true);
+        }
+        catch (AggregateException ex)
+        {
+            return new ProfileSwitchResult(false, "Profile switch needs attention",
+                "Some changes could not be rolled back. Check your mod folders before retrying.",
+                ex.Flatten().InnerExceptions.Select(error => error.Message).ToList());
         }
         catch (Exception ex)
         {
-            List<string> rollbackErrors = ModManager.ApplyEnabledMods(plan.GamePath, plan.PreviousEnabled.ToList());
-            string detail = rollbackErrors.Count == 0 ? "The original mod set was restored." : "The profile was not saved, and some folders could not be restored:\n" + string.Join("\n", rollbackErrors);
-            return new ProfileSwitchResult(false, "Profile switch needs attention", "The selected profile could not be saved: " + ex.Message + "\n\n" + detail);
+            return new ProfileSwitchResult(false, "Couldn't switch profiles", ex.Message);
         }
     }
 }

@@ -6,12 +6,14 @@ public sealed class RuntimeActions(IRuntimeService runtime, IUserDialogs dialogs
     public bool HasConfiguration => runtime.HasConfiguration;
     public bool CanRemove(string path) => runtime.CanRemove(path);
 
-    public async Task InstallAsync() => _ = await dialogs.RunAsync("Install / repair UE4SS", (p, t) => runtime.InstallAsync(p, t));
+    public Task InstallAsync() => new DialogOperation(dialogs, "Install / repair UE4SS").RunAsync(runtime.InstallAsync);
+
     public async Task RemoveAsync()
     {
-        if (!await dialogs.ConfirmAsync("Remove UE4SS?", "Delete the UE4SS runtime DLLs? Your mod folders and configuration files will be kept.", "Remove UE4SS"))
-            return;
-        await dialogs.RunAsync("Remove UE4SS", (_, _) => runtime.UninstallAsync(), allowCancellation: false);
+        await new DialogOperation(dialogs, "Remove UE4SS")
+            .Confirm("Remove UE4SS?", "Delete the UE4SS runtime DLLs? Your mod folders and configuration files will be kept.", "Remove UE4SS")
+            .WithoutCancellation()
+            .RunAsync((_, _) => runtime.UninstallAsync());
     }
 
     public Task EditAsync() => editor.EditRuntimeAsync();

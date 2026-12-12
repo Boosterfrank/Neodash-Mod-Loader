@@ -2,7 +2,7 @@ using Neodash_Mod_Loader.Models;
 
 namespace Neodash_Mod_Loader.Services;
 /// <summary>Installed-mod commands, file pickers, and configuration handoff without page ownership.</summary>
-public sealed partial class HomeModActions(IModWorkspace workspace, IGameService game, INavigationGuard navigation, IDesktopDialogs dialogs, IDesktopFiles files, IConfigurationService configurations, IConfigurationEditor editor)
+public sealed partial class HomeModActions(IModWorkspace workspace, IGameService game, INavigationGuard navigation, IUserDialogs dialogs, IModPrompts prompts, IDesktopFiles files, IConfigurationService configurations, IConfigurationEditor editor)
 {
     public bool HasGame => game.GetPath().Length > 0;
 
@@ -38,9 +38,11 @@ public sealed partial class HomeModActions(IModWorkspace workspace, IGameService
     {
         try
         {
-            if (await files.PickFileAsync(".zip")is not { } path || !await ResolveBeforeActionAsync())
+            if (await files.PickFileAsync(".zip") is not { } path)
                 return false;
-            return await RunAsync("Installing mod", (p, t) => workspace.ImportZipAsync(path, p, t));
+            return await new DialogOperation(dialogs, "Installing mod")
+                .When(ResolveBeforeActionAsync)
+                .RunAsync((p, t) => workspace.ImportZipAsync(path, p, t));
         }
         catch (Exception ex)
         {
@@ -53,9 +55,11 @@ public sealed partial class HomeModActions(IModWorkspace workspace, IGameService
     {
         try
         {
-            if (await files.PickFolderAsync()is not { } path || !await ResolveBeforeActionAsync())
+            if (await files.PickFolderAsync() is not { } path)
                 return false;
-            return await RunAsync("Importing mod folder", (p, t) => workspace.ImportFolderAsync(path, p, t));
+            return await new DialogOperation(dialogs, "Importing mod folder")
+                .When(ResolveBeforeActionAsync)
+                .RunAsync((p, t) => workspace.ImportFolderAsync(path, p, t));
         }
         catch (Exception ex)
         {
@@ -72,23 +76,13 @@ public sealed partial class HomeModActions(IModWorkspace workspace, IGameService
                 return false;
             if (dropped.Any(item => !item.IsFolder && !Path.GetExtension(item.SourcePath).Equals(".zip", StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("Drop mod ZIP files or mod folders. Other formats are not supported.");
-            if (!await ResolveBeforeActionAsync())
-                return false;
-            return await RunAsync("Installing dropped mods", async (p, t) =>
-            {
-                for (int index = 0; index < dropped.Count; index++)
-                {
-                    t.ThrowIfCancellationRequested();
-                    var item = dropped[index];
-                    var progress = new ItemOperationProgress(p, Path.GetFileName(Path.TrimEndingDirectorySeparator(item.SourcePath)), index, dropped.Count);
-                    progress.Report(new("Starting…"));
-                    if (item.IsFolder)
-                        await workspace.ImportFolderAsync(item.SourcePath, progress, t);
-                    else
-                        await workspace.ImportZipAsync(item.SourcePath, progress, t);
-                    progress.Report(new("Installed", 100));
-                }
-            });
+            return await new DialogOperation(dialogs, "Installing dropped mods")
+                .When(ResolveBeforeActionAsync)
+                .RunAsync((p, t) => ItemOperations.RunAsync(dropped, p, t,
+                    item => Path.GetFileName(Path.TrimEndingDirectorySeparator(item.SourcePath)),
+                    (item, progress, token) => item.IsFolder
+                        ? workspace.ImportFolderAsync(item.SourcePath, progress, token)
+                        : workspace.ImportZipAsync(item.SourcePath, progress, token)));
         }
         catch (Exception ex)
         {
@@ -116,11 +110,16 @@ public sealed partial class HomeModActions(IModWorkspace workspace, IGameService
             return false;
         IReadOnlyList<string> folders = workspace.GetOwnedFolders(name);
         string detail = folders.Count > 1 ? $" This package owns {folders.Count} folders, and all will be deleted." : "";
-        return await dialogs.ConfirmAsync("Uninstall mod", $"Delete {string.Join(", ", folders)} from Neodash? This cannot be undone.{detail}", "Uninstall") && await RunAsync("Uninstalling mod", (_, _) => workspace.UninstallAsync(name), false);
+        return await new DialogOperation(dialogs, "Uninstalling mod")
+            .Confirm("Uninstall mod", $"Delete {string.Join(", ", folders)} from Neodash? This cannot be undone.{detail}", "Uninstall")
+            .WithoutCancellation()
+            .RunAsync((_, _) => workspace.UninstallAsync(name));
     }
 
-    public async Task<bool> RepairAsync(string name) => await ResolveBeforeActionAsync() && await RunAsync("Repairing mod", (p, t) => workspace.RepairAsync(name, p, t));
-    public async Task<bool> RestoreAsync(string name) => await ResolveBeforeActionAsync() && await RunAsync("Restoring backup", (_, _) => workspace.RestoreAsync(name), false);
+    public Task<bool> RepairAsync(string name) => new DialogOperation(dialogs, "Repairing mod")
+        .When(ResolveBeforeActionAsync).RunAsync((p, t) => workspace.RepairAsync(name, p, t));
+    public Task<bool> RestoreAsync(string name) => new DialogOperation(dialogs, "Restoring backup")
+        .When(ResolveBeforeActionAsync).WithoutCancellation().RunAsync((_, _) => workspace.RestoreAsync(name));
     public bool HasConfiguration(string name)
     {
         try
@@ -159,5 +158,4 @@ public sealed partial class HomeModActions(IModWorkspace workspace, IGameService
 
     private Task<bool> ResolveBeforeActionAsync() => navigation.ResolveUnsavedChangesAsync("Save changes before continuing?");
     private Task<bool> EnsureReadyAsync() => navigation.EnsureNotBusyAsync();
-    private async Task<bool> RunAsync(string title, Func<IProgress<OperationProgress>, CancellationToken, Task> action, bool cancellation = true) => await dialogs.RunAsync(title, action, cancellation);
 }

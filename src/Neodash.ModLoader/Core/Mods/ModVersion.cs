@@ -4,19 +4,23 @@ public static class ModVersion
 {
     public static int? Compare(string? left, string? right)
     {
-        if (!TryParse(left, out var a, out var aPre) || !TryParse(right, out var b, out var bPre)) return null;
-        int result = CompareNumbers(a, b);
-        return result != 0 ? result : ComparePrerelease(aPre, bPre);
-    }
+        if (!TryParse(left, out var a, out var aPre) || !TryParse(right, out var b, out var bPre))
+            return null;
 
-    private static int CompareNumbers(ulong[] left, ulong[] right)
-    {
-        for (int i = 0; i < Math.Max(left.Length, right.Length); i++)
+        for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
         {
-            int result = (i < left.Length ? left[i] : 0).CompareTo(i < right.Length ? right[i] : 0);
+            int result = CompareDigits(i < a.Length ? a[i] : "0", i < b.Length ? b[i] : "0");
             if (result != 0) return result;
         }
-        return 0;
+        return ComparePrerelease(aPre, bPre);
+    }
+
+    // Numeric identifiers have no fixed width. Compare magnitude without converting to a machine integer.
+    private static int CompareDigits(string left, string right)
+    {
+        var a = left.AsSpan().TrimStart('0');
+        var b = right.AsSpan().TrimStart('0');
+        return a.Length != b.Length ? a.Length.CompareTo(b.Length) : a.SequenceCompareTo(b);
     }
 
     private static int ComparePrerelease(string[] left, string[] right)
@@ -33,29 +37,36 @@ public static class ModVersion
 
     private static int ComparePrereleaseIdentifier(string left, string right)
     {
-        bool leftNumeric = ulong.TryParse(left, out ulong leftNumber);
-        bool rightNumeric = ulong.TryParse(right, out ulong rightNumber);
-        if (leftNumeric && rightNumeric) return leftNumber.CompareTo(rightNumber);
+        bool leftNumeric = IsNumeric(left);
+        bool rightNumeric = IsNumeric(right);
+        if (leftNumeric && rightNumeric) return CompareDigits(left, right);
         if (leftNumeric != rightNumeric) return leftNumeric ? -1 : 1;
         return string.CompareOrdinal(left, right);
     }
 
-    private static bool TryParse(string? value, out ulong[] numbers, out string[] prerelease)
+    private static bool TryParse(string? value, out string[] numbers, out string[] prerelease)
     {
         numbers = [];
         prerelease = [];
         if (string.IsNullOrWhiteSpace(value)) return false;
-        string text = value.Trim().TrimStart('v', 'V').Split('+')[0];
-        var parts = text.Split('-', 2);
-        var digits = parts[0].Split('.');
-        numbers = new ulong[digits.Length];
-        for (int i = 0; i < digits.Length; i++) if (!ulong.TryParse(digits[i], out numbers[i])) return false;
-        if (parts.Length == 2)
+        string text = value.Trim();
+        if (text[0] is 'v' or 'V') text = text[1..];
+
+        int metadata = text.IndexOf('+');
+        if (metadata >= 0)
         {
-            prerelease = parts[1].Split('.');
-            foreach (string part in prerelease)
-                if (part.Length == 0 || part.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')) return false;
+            if (!text[(metadata + 1)..].Split('.').All(IsIdentifier)) return false;
+            text = text[..metadata];
         }
-        return true;
+
+        string[] parts = text.Split('-', 2);
+        numbers = parts[0].Split('.');
+        if (parts.Length == 2) prerelease = parts[1].Split('.');
+        return numbers.All(IsNumeric) && prerelease.All(IsIdentifier);
     }
+
+    private static bool IsNumeric(string value) => value.Length > 0 && value.All(char.IsAsciiDigit);
+
+    private static bool IsIdentifier(string value) =>
+        value.Length > 0 && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 }

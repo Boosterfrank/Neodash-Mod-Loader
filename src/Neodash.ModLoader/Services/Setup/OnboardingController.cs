@@ -8,11 +8,11 @@ public sealed class OnboardingController(PreferencesController preferences, Game
     public Task<bool> ChooseFolderAsync() => folders.ChooseAsync(ensureGameClosed: false);
     public async Task<string?> RunSetupAsync(bool installRecommended)
     {
-        if (!await dialogs.RunAsync("Install UE4SS", (p, t) => runtime.InstallAsync(p, t)))
+        if (!await new DialogOperation(dialogs, "Install UE4SS").RunAsync(runtime.InstallAsync))
             return null;
         if (!installRecommended)
             return "UE4SS is installed. You can install recommended mods later.";
-        bool installed = await dialogs.RunAsync("Install CustomServer", async (progress, token) =>
+        bool installed = await new DialogOperation(dialogs, "Install CustomServer").RunAsync(async (progress, token) =>
         {
             var library = await catalog.LoadAsync(token);
             var mod = library.Mods?.Find(m => m.Name.Equals("Neodash Custom Server", StringComparison.OrdinalIgnoreCase)) ?? throw new IOException("CustomServer was not found in the library. You can install it later from Mod Library.");

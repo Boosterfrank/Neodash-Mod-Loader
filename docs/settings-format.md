@@ -21,6 +21,7 @@ The source of truth is `Models/AppSettings.cs`. All normal writes go through `Se
 
 - Property names and value types are part of the contract. Property order and insignificant whitespace are not.
 - `Installations` and `Ue4ssInstallations` are arrays of typed records; `InstalledMods` is an object mapping mod names to version strings. They are never JSON encoded inside strings on save.
+- Optional `BackupDownloadUrl` and `BackupSha256` belong to the version identified by `BackupVersion`. Restore swaps them with `DownloadUrl` and `Sha256` alongside the files. If these fields are missing, the restored version has no recorded repair source. Partial uninstall clears all backup fields together.
 - Missing or null collections normalize to empty collections. Unknown root fields are retained through `JsonExtensionData`, without interpreting arbitrary string values as JSON.
 - Unversioned settings use schema 1. The loader also accepts the three collection fields stringified by version 1.3; it decodes one layer before normal validation. Loading preserves the source file; the next normal save writes canonical schema 1.
 - A schema version must be a positive integer supported by the build. Unsupported newer versions, malformed data, and invalid records block writes and preserve the original file. The schema check runs before reading collection contents.

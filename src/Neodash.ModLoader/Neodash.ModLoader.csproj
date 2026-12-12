@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <IsPackable>false</IsPackable>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <TargetPlatformIdentifier>Windows</TargetPlatformIdentifier>
     <TargetPlatformVersion>10.0.19041.0</TargetPlatformVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -10,6 +10,7 @@
     <RootNamespace>Neodash_Mod_Loader</RootNamespace>
     <!-- Source/project naming is independent of the installed product and resource identity. -->
     <AssemblyName>Neodash Mod Loader</AssemblyName>
+    <Product>Neodash Mod Loader</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -17,17 +18,26 @@
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- The single-file WinUI target uses MSIX tooling to embed resources.pri. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <NeutralLanguage>en</NeutralLanguage>
     <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- A renamed release or migration EXE must still be able to locate the WinUI resource index. -->
+    <ProjectPriFileName>resources.pri</ProjectPriFileName>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- WindowsAppSDK.SingleFile.targets requires extraction for native side-by-side redirection. -->
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <DebugType>embedded</DebugType>
     <PublishReleaseAfterBuild Condition="'$(PublishReleaseAfterBuild)' == ''">true</PublishReleaseAfterBuild>
     <ReleaseBundleDirectory Condition="'$(ReleaseBundleDirectory)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', '..', 'artifacts', 'publish'))</ReleaseBundleDirectory>
   </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PublishSingleFile)' == 'true'">
+    <AssemblyMetadata Include="NeodashDistribution" Value="Portable" />
+  </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PublishReleaseAfterBuild)' == 'true'">
     <UpToDateCheckOutput Include="$(ReleaseBundleDirectory)$(AssemblyName).exe" />
   </ItemGroup>
@@ -37,20 +47,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Core\Updates\Molly-LICENSE.txt" LogicalName="Molly-LICENSE.txt" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
-  <!--
-    Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
-    Tools extension to be activated for this project even if the Windows App SDK Nuget
-    package has not yet been restored.
-  -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageReference Include="Serilog" Version="4.4.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Properties\Resources.Designer.cs">
@@ -65,20 +71,15 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
-  <!--
-    Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
-    Explorer "Package and Publish" context menu entry to be enabled for this project even if
-    the Windows App SDK Nuget package has not yet been restored.
-  -->
 
   <!-- Publish Properties -->
   <PropertyGroup>
     <PublishReadyToRun>false</PublishReadyToRun>
     <PublishTrimmed>false</PublishTrimmed>
     <ApplicationIcon>Assets\Branding\AppIcon.ico</ApplicationIcon>
-    <AssemblyVersion>1.4.1.0</AssemblyVersion>
-    <FileVersion>1.4.1.0</FileVersion>
-    <Version>1.4.1.0</Version>
+    <Version>2.0.0.0</Version>
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
   </PropertyGroup>
   <!-- C# Dev Kit doesn't set BuildingInsideVisualStudio, which WinUI uses to enable XAML generation for IntelliSense. -->

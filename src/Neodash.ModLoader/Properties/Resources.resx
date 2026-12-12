@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
 	<!-- 
 		Microsoft ResX Schema
@@ -103,12 +103,6 @@
 	</data>
 	<data name="UE4SSDownloadUrl" xml:space="preserve">
 		<value>https://www.dropbox.com/scl/fi/ewqe9uccnmeffxdsdc4v1/Win64Data.zip?rlkey=f7n9doxpzkgoocwdwo5ot8b9j&amp;st=g5vf5z3s&amp;dl=1</value>
-	</data>
-	<data name="ModLoaderVersionUrl" xml:space="preserve">
-		<value>https://neodashweb.pages.dev/modloader/download/ver.txt</value>
-	</data>
-	<data name="ModLoaderDownloadUrl" xml:space="preserve">
-		<value>https://www.dropbox.com/scl/fi/6jdl7r2yg9m3c9fkc6tgm/ModLoaderSetup.exe?rlkey=ovtja9dcb5qp6gy1nyj28u9pu&amp;st=fe6z5awc&amp;dl=1</value>
 	</data>
 	<data name="ModLibraryUrl" xml:space="preserve">
 		<value>https://neodashweb.pages.dev/modloader/mods/modlist.json</value>

@@ -11,6 +11,10 @@ public sealed class IntegrationProcessCollection { }
 [Collection("Integration process tests")]
 public sealed partial class IntegrationTests
 {
+    [Fact] public Task PortableMigrationCopiesOnceAndReusesIdenticalFile() => AssertIsolatedAsync(nameof(PortableMigrationCopiesOnceAndReusesIdenticalFile), CopyPortableApp);
+    [Fact] public Task PortableMigrationPreservesDifferentAppAndSettings() => AssertIsolatedAsync(nameof(PortableMigrationPreservesDifferentAppAndSettings), PreserveExistingApp);
+    [Fact] public Task PortableMigrationRejectsRedirectedProgramsFolder() => AssertIsolatedAsync(nameof(PortableMigrationRejectsRedirectedProgramsFolder), RejectMigrationJunction);
+
     [Fact] public Task SerilogWritesReadableLocalLogsAndCrashDetails() => AssertIsolatedAsync(nameof(SerilogWritesReadableLocalLogsAndCrashDetails), scratch => { SerilogFileLogging(scratch); return Task.CompletedTask; });
     [Fact] public Task SerilogRotationPreservesLegacyLogsAndOpensNewestFile() => AssertIsolatedAsync(nameof(SerilogRotationPreservesLegacyLogsAndOpensNewestFile), scratch => { SerilogRotationAndLegacyLogs(scratch); return Task.CompletedTask; });
     [Fact] public Task SerilogSupportsSharedFileWriters() => AssertIsolatedAsync(nameof(SerilogSupportsSharedFileWriters), scratch => { SerilogSharedWriters(scratch); return Task.CompletedTask; });
@@ -31,6 +35,12 @@ public sealed partial class IntegrationTests
     [Fact] public Task UnsafeSnapshotsNamesAndJunctions() => AssertIsolatedAsync(nameof(UnsafeSnapshotsNamesAndJunctions), scratch => { UnsafeSnapshotsAndFolders(scratch); return Task.CompletedTask; });
     [Fact] public Task ModManagerEnableMigrationAndRollback() => AssertIsolatedAsync(nameof(ModManagerEnableMigrationAndRollback), scratch => { ModManagerBehavior(scratch); return Task.CompletedTask; });
     [Fact] public Task ProfileCrudImportExportAndValidation() => AssertIsolatedAsync(nameof(ProfileCrudImportExportAndValidation), scratch => { ProfileBehavior(scratch); return Task.CompletedTask; });
+    [Fact] public Task ProfileSaveFailureRestoresExactUe4ssState() => AssertIsolatedAsync(nameof(ProfileSaveFailureRestoresExactUe4ssState), ProfileSwitchRollback);
+    [Fact] public Task ProfileSwitchRejectsAChangedGameDirectory() => AssertIsolatedAsync(nameof(ProfileSwitchRejectsAChangedGameDirectory), StaleProfileGame);
+    [Fact] public Task ProfileSwitchRejectsARemovedTarget() => AssertIsolatedAsync(nameof(ProfileSwitchRejectsARemovedTarget), RemovedProfileTarget);
+    [Fact] public Task ProfileSwitchAbortsIfNeodashStartsBeforeCommit() => AssertIsolatedAsync(nameof(ProfileSwitchAbortsIfNeodashStartsBeforeCommit), ProfileGameStarted);
+    [Fact] public Task ProfileSwitchPreservesNewlyEnabledModsDuringConfirmation() => AssertIsolatedAsync(nameof(ProfileSwitchPreservesNewlyEnabledModsDuringConfirmation), StaleProfileSelection);
+    [Fact] public Task ProfileSwitchEnablesInstalledModsAndKeepsMissingEntries() => AssertIsolatedAsync(nameof(ProfileSwitchEnablesInstalledModsAndKeepsMissingEntries), SuccessfulProfileSwitch);
     [Fact] public Task UnversionedProfilesMigrateWithoutDataLoss() => AssertIsolatedAsync(nameof(UnversionedProfilesMigrateWithoutDataLoss), scratch => { LegacyProfileMigration(scratch); return Task.CompletedTask; });
     [Fact] public Task VersionedProfileImportExportPreservesMetadata() => AssertIsolatedAsync(nameof(VersionedProfileImportExportPreservesMetadata), scratch => { ProfileMetadataRoundTrip(scratch); return Task.CompletedTask; });
     [Fact] public Task ProfileImportFailurePreservesProfilesAndMetadata() => AssertIsolatedAsync(nameof(ProfileImportFailurePreservesProfilesAndMetadata), scratch => { ProfileImportRollback(scratch); return Task.CompletedTask; });
@@ -55,9 +65,18 @@ public sealed partial class IntegrationTests
     [Fact] public Task CancelledInstallLeavesGameUnchanged() => AssertIsolatedAsync(nameof(CancelledInstallLeavesGameUnchanged), scratch => { CancelledInstall(scratch); return Task.CompletedTask; });
     [Fact] public Task CancelledUpdatePreservesExistingModAndCleansSnapshots() => AssertIsolatedAsync(nameof(CancelledUpdatePreservesExistingModAndCleansSnapshots), scratch => { CancelledUpdatePreservesExistingMod(scratch); return Task.CompletedTask; });
     [Fact] public Task ServiceTransactionsAreAtomic() => AssertIsolatedAsync(nameof(ServiceTransactionsAreAtomic), ServiceTransactions);
+    [Fact] public Task RestoreSwapsTheRepairSourceWithTheModVersion() => AssertIsolatedAsync(nameof(RestoreSwapsTheRepairSourceWithTheModVersion), RestoreRepairSource);
+    [Fact] public Task RestoreWithoutPreviousSourceClearsTheNewerDownload() => AssertIsolatedAsync(nameof(RestoreWithoutPreviousSourceClearsTheNewerDownload), RestoreWithoutRepairSource);
     [Fact] public Task LateGameStartAbortsMutationsFact() => AssertIsolatedAsync(nameof(LateGameStartAbortsMutationsFact), LateGameStartAbortsMutations);
     [Fact] public Task ModStateChangesRollBackWhenProfilePersistenceFails() => AssertIsolatedAsync(nameof(ModStateChangesRollBackWhenProfilePersistenceFails), scratch => { ModStatePersistenceRollback(scratch); return Task.CompletedTask; });
     [Fact] public Task CatalogOwnershipNeverRemovesAnotherPackage() => AssertIsolatedAsync(nameof(CatalogOwnershipNeverRemovesAnotherPackage), CatalogOwnershipIsolation);
+    [Fact] public Task InvalidOnlineCatalogPreservesLastValidListing() => AssertIsolatedAsync(nameof(InvalidOnlineCatalogPreservesLastValidListing), InvalidCatalogFallback);
+    [Fact] public Task UnavailableCatalogRequiresAValidLocalCopy() => AssertIsolatedAsync(nameof(UnavailableCatalogRequiresAValidLocalCopy), UnavailableCatalogFallback);
+    [Fact] public Task CancelledRefreshDoesNotReplaceOrReturnCachedMods() => AssertIsolatedAsync(nameof(CancelledRefreshDoesNotReplaceOrReturnCachedMods), CancelledCatalogRefresh);
+    [Fact] public Task ValidRefreshSurvivesCacheWriteFailure() => AssertIsolatedAsync(nameof(ValidRefreshSurvivesCacheWriteFailure), CatalogCacheWriteFailure);
+    [Fact] public Task ExplicitCatalogFoldersOverrideLegacyAliases() => AssertIsolatedAsync(nameof(ExplicitCatalogFoldersOverrideLegacyAliases), ExplicitCatalogFolders);
+    [Fact] public Task AmbiguousDisplayNamesCannotUninstallMultipleLocalMods() => AssertIsolatedAsync(nameof(AmbiguousDisplayNamesCannotUninstallMultipleLocalMods), AmbiguousCatalogFolders);
+    [Fact] public Task DisplayNamesCannotSelectParentOrUe4ssSupportFolders() => AssertIsolatedAsync(nameof(DisplayNamesCannotSelectParentOrUe4ssSupportFolders), InvalidCatalogGuesses);
     [Fact] public Task ModsListSnapshotsPreserveBytesAndUnrelatedEntries() => AssertIsolatedAsync(nameof(ModsListSnapshotsPreserveBytesAndUnrelatedEntries), scratch => { ModsListSnapshotTextFidelity(scratch); return Task.CompletedTask; });
     [Fact] public Task ProfileSyncPreservesUnavailableSelectionsFact() => AssertIsolatedAsync(nameof(ProfileSyncPreservesUnavailableSelectionsFact), scratch => { ProfileSyncPreservesUnavailableSelections(scratch); return Task.CompletedTask; });
     [Fact] public Task PackageFolderRenamesReconcileBoundProfilesTransactionally() => AssertIsolatedAsync(nameof(PackageFolderRenamesReconcileBoundProfilesTransactionally), scratch => { PackageFolderReconciliation(scratch); return Task.CompletedTask; });

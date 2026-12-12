@@ -1,6 +1,6 @@
 namespace Neodash_Mod_Loader.Services;
 
-public sealed class PreferencesController(ISettingsService settings, IGameService game, IModWorkspace workspace, IUserDialogs dialogs, IAppNavigator navigator, IWindowContext window)
+public sealed class PreferencesController(ISettingsService settings, IGameService game, IModWorkspace workspace, IUserDialogs dialogs, IAppNavigator navigator, IWindowTheme window)
 {
     public string? Theme => settings.Theme;
     public string? LoadError => settings.LoadError;

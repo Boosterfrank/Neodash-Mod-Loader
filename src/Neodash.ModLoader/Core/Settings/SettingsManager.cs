@@ -134,11 +134,17 @@ namespace Neodash_Mod_Loader
 
         private static void ValidateModSource(InstalledModRecord record)
         {
-            if (record.DownloadUrl is not null && (!Uri.TryCreate(record.DownloadUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps))
-                throw new JsonException("An installed-mod download address must use HTTPS.");
-            if (record.Sha256 is not null && (record.Sha256.Length != 64 || record.Sha256.Any(c => !Uri.IsHexDigit(c))))
-                throw new JsonException("An installed-mod checksum is invalid.");
+            ValidateDownload(record.DownloadUrl, record.Sha256);
+            ValidateDownload(record.BackupDownloadUrl, record.BackupSha256);
             if (record.BackupPath is not null) ValidateGamePath(record.BackupPath);
+        }
+
+        private static void ValidateDownload(string? downloadUrl, string? sha256)
+        {
+            if (downloadUrl is not null && (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps))
+                throw new JsonException("An installed-mod download address must use HTTPS.");
+            if (sha256 is not null && (sha256.Length != 64 || sha256.Any(c => !Uri.IsHexDigit(c))))
+                throw new JsonException("An installed-mod checksum is invalid.");
         }
 
         private static void ValidateRuntimeRecords(IEnumerable<Ue4SsInstallationRecord> records)

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Neodash_Mod_Loader.Core.Updates;
 using Neodash_Mod_Loader.Services;
 
 namespace Neodash_Mod_Loader;
@@ -26,8 +27,15 @@ public partial class App : Application
             _diagnostics.LogCrash(exception);
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (await PortableUpdateWorker.TryHandleLaunchAsync())
+        {
+            _services.Dispose();
+            Exit();
+            return;
+        }
+
         _diagnostics.Log($"Starting Neodash Mod Loader {_diagnostics.Version} (commit {_diagnostics.CommitHash ?? "unavailable"}).");
         _windowScope = _services.CreateScope();
         _mainWindow = _windowScope.ServiceProvider.GetRequiredService<MainWindow>();

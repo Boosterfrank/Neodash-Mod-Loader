@@ -1,6 +1,5 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using System.Diagnostics;
 
 namespace Neodash_Mod_Loader.Services;
 
@@ -31,14 +30,6 @@ public sealed partial class WindowContext : IWindowContext, IDisposable
             "Default" => ElementTheme.Default,
             _ => ElementTheme.Dark
         };
-    }
-
-    public void OpenInstaller(string path)
-    {
-        if (!File.Exists(path))
-            throw new FileNotFoundException("The downloaded installer does not exist.", path);
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        Application.Current.Exit();
     }
 
     public void Post(Action action)

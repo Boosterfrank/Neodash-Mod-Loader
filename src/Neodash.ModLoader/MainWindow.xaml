@@ -7,38 +7,106 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="Neodash Mod Loader"
-    Activated="MainWindow_Activated">
+    Title="Neodash Mod Loader">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop Kind="BaseAlt" />
-    </Window.SystemBackdrop>
-
-    <Grid x:Name="RootGrid" Loaded="Window_Loaded" RequestedTheme="Dark">
+    <Grid x:Name="RootGrid" Loaded="Window_Loaded" RequestedTheme="Dark" Background="{ThemeResource WorkspaceBrush}" SizeChanged="WindowSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Dark Tint Overlay behind UI -->
-        <Border x:Name="BackdropTint" Grid.RowSpan="3" Background="#60000000" IsHitTestVisible="False" />
-
-        <!-- Custom Title Bar -->
-        <Grid x:Name="AppTitleBar" Height="32" Background="Transparent" Grid.Row="0" SizeChanged="AppTitleBar_SizeChanged">
-            <Image x:Name="TitleBarIcon" Source="/Assets/Branding/AppLogo.png" Width="20" Height="20" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.Name="Neodash Mod Loader" />
-            <Grid x:Name="CenteredTitle" Margin="156,0" IsHitTestVisible="False">
-                <Grid HorizontalAlignment="Center" VerticalAlignment="Center" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                    <TextBlock x:Name="TitleBarVersionText" Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <!-- Title navigation adapted from Molly. See Core/Updates/Molly-LICENSE.txt. -->
+        <TitleBar
+            x:Name="AppTitleBar"
+            Height="48"
+            Background="{ThemeResource TitleBarBrush}"
+            Title="Neodash Mod Loader">
+            <TitleBar.Resources>
+                <HorizontalAlignment x:Key="TitleBarContentHorizontalAlignment">Stretch</HorizontalAlignment>
+            </TitleBar.Resources>
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/Branding/AppLogo.png" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <Grid x:Name="TitleNavigationHost" SizeChanged="OnTitleNavigationSizeChanged">
+                    <Grid.Resources>
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Dark">
+                                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#173A49" />
+                                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#1A4B5D" />
+                                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#143444" />
+                                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#91ECFC" />
+                                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#91ECFC" />
+                                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#91ECFC" />
+                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#367D91" />
+                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#367D91" />
+                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#367D91" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#C3EDFA" />
+                                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#ADE4F5" />
+                                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#9CD5E8" />
+                                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#004B61" />
+                                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#004B61" />
+                                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#004B61" />
+                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#5296A9" />
+                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#5296A9" />
+                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#5296A9" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </Grid.Resources>
+                    <StackPanel
+                        x:Name="TitleNavigation"
+                        Visibility="Collapsed"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        SizeChanged="OnTitleNavigationSizeChanged"
+                        Spacing="4">
+                        <ToggleButton
+                            x:Name="ModsNavigation"
+                            AutomationProperties.Name="My mods"
+                            Click="ShowMods"
+                            Style="{StaticResource TitleNavigationButtonStyle}"
+                            ToolTipService.ToolTip="My mods">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="14" Glyph="&#xE8A9;" />
+                                <TextBlock x:Name="ModsNavigationLabel" Text="My mods" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="CatalogNavigation"
+                            AutomationProperties.Name="Mod library"
+                            Click="ShowCatalog"
+                            Style="{StaticResource TitleNavigationButtonStyle}"
+                            ToolTipService.ToolTip="Mod library">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="14" Glyph="&#xE721;" />
+                                <TextBlock x:Name="CatalogNavigationLabel" Text="Mod library" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="SettingsNavigation"
+                            AutomationProperties.Name="Settings"
+                            Click="ShowSettings"
+                            Style="{StaticResource TitleNavigationButtonStyle}"
+                            ToolTipService.ToolTip="Settings">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="14" Glyph="&#xE713;" />
+                                <TextBlock x:Name="SettingsNavigationLabel" Text="Settings" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </StackPanel>
                 </Grid>
-            </Grid>
-        </Grid>
+            </TitleBar.Content>
+        </TitleBar>
 
-        <!-- Main Content Area: Will hold either Onboarding OR NavigationView -->
         <InfoBar x:Name="OperationNotice" Grid.Row="1" Margin="16,8,16,0" IsOpen="False" IsClosable="True"
                  Severity="Informational" AutomationProperties.LiveSetting="Polite" />
-        <Frame x:Name="RootFrame" Grid.Row="2" Background="Transparent" />
+        <Frame x:Name="RootFrame" Grid.Row="2" Background="Transparent" IsNavigationStackEnabled="False" />
     </Grid>
 </Window>

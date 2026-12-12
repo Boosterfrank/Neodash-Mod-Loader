@@ -35,7 +35,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "The $configuration build failed (exit $LASTEXITCODE). See $logs." }
 
     if ($Debug) {
-        Write-Host ('Debug EXE: ' + (Join-Path $repository 'src/Neodash.ModLoader/bin/x64/Debug/net10.0-windows/win-x64/Neodash Mod Loader.exe'))
+        Write-Host ('Debug EXE: ' + (Join-Path $repository 'src/Neodash.ModLoader/bin/x64/Debug/net11.0-windows/win-x64/Neodash Mod Loader.exe'))
     }
     else {
         Write-Host ('Release EXE: ' + (Join-Path $repository 'artifacts/publish/Neodash Mod Loader.exe'))

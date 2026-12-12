@@ -13,7 +13,6 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
-        CheckUpdatesButton.Click += CheckUpdatesButton_Click;
         Loaded += (_, _) =>
         {
             if (_controller is not null)
@@ -60,13 +59,13 @@ public sealed partial class SettingsPage : Page
         SettingsErrorText.Text = state.LoadError ?? string.Empty;
         SettingsRecoveryBar.IsOpen = state.LoadError is not null;
         SettingsControls.IsEnabled = state.LoadError is null;
-        AppVersionText.Text = "Version " + state.Version;
+        AppVersionText.Text = $"Version {state.Version.ToString(3)}   ·   GitHub Releases";
         bool hasCommit = state.CommitHash is not null;
         GitCommitDetails.Visibility = hasCommit ? Visibility.Visible : Visibility.Collapsed;
         GitCommitUnavailableText.Visibility = hasCommit ? Visibility.Collapsed : Visibility.Visible;
         CopyCommitButton.IsEnabled = hasCommit;
         CopyCommitLabel.Text = "Copy";
-        GitCommitHash.Text = state.CommitHash ?? string.Empty;
+        GitCommitHash.Text = state.CommitHash is { Length: >= 10 } commit ? commit[..10] : state.CommitHash ?? string.Empty;
         GitCommitLink.NavigateUri = state.CommitHash is { } hash
             ? new Uri(Properties.ResourceStrings.GetRequired("GitCommitBaseUrl") + hash)
             : null;

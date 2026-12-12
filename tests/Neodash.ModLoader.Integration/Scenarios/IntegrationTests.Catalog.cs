@@ -59,6 +59,56 @@ public sealed partial class IntegrationTests
         Assert(string.Equals(GamePathResolver.NormalizeGameDirectory(gameRoot), win64, StringComparison.OrdinalIgnoreCase), "game directory resolver finds nested Win64 executable");
     }
 
+    private static string PrepareCatalogGame(string scratch)
+    {
+        var paths = NewGame(scratch, "catalog-matching");
+        File.WriteAllText(Path.Combine(paths.Game, "Runway-Win64-Shipping.exe"), string.Empty);
+        SettingsManager.Current.GameDirectory = paths.Game;
+        SettingsManager.SaveSettings();
+        ProfileManager.CreateProfile("Catalog matching", paths.Game);
+        return paths.Game;
+    }
+
+    private static Task ExplicitCatalogFolders(string scratch)
+    {
+        string game = PrepareCatalogGame(scratch);
+        CreateLiveMod(game, "CustomServer", true);
+        CreateLiveMod(game, "NewServer", false);
+        var item = new ModLibraryItem { Name = "Neodash Custom Server" };
+        Assert(ModOperations.GetInstalledFolders(item).SequenceEqual(["CustomServer"]), "the original listing still matches its historic folder");
+
+        item.FolderNames = ["NewServer"];
+        Assert(ModOperations.GetInstalledFolders(item).SequenceEqual(["NewServer"]), "an explicit folder overrides the old display-name alias");
+        return Task.CompletedTask;
+    }
+
+    private static async Task AmbiguousCatalogFolders(string scratch)
+    {
+        string game = PrepareCatalogGame(scratch);
+        string first = CreateLiveMod(game, "ClockMod", true);
+        var item = new ModLibraryItem { Name = "Clock Mod" };
+        Assert(ModOperations.GetInstalledFolders(item).SequenceEqual(["ClockMod"]), "a unique legacy folder can be found");
+        string second = CreateLiveMod(game, "Clock_Mod", false);
+
+        await AssertThrowsAsync<InvalidOperationException>(() => ModOperations.UninstallCatalogAsync(item),
+            "two display-name guesses are not a multi-folder package");
+        Assert(File.Exists(first) && File.Exists(second), "an ambiguous uninstall leaves both local mods alone");
+        item.FolderNames = ["ClockMod", "Clock_Mod"];
+        Assert(ModOperations.GetInstalledFolders(item).Count == 2, "explicit multi-folder packages remain supported");
+    }
+
+    private static Task InvalidCatalogGuesses(string scratch)
+    {
+        string game = PrepareCatalogGame(scratch);
+        Directory.CreateDirectory(Path.Combine(game, "Mods", "shared"));
+        foreach (string displayName in new[] { "..", ".", "shared", "s h a r e d", game })
+        {
+            var item = new ModLibraryItem { Name = displayName };
+            Assert(ModOperations.GetInstalledFolders(item).Count == 0, "a display name cannot point at a game or UE4SS support directory");
+        }
+        return Task.CompletedTask;
+    }
+
     private static async Task CatalogOwnershipIsolation(string scratch)
     {
         var paths = NewGame(scratch, "catalog-ownership");

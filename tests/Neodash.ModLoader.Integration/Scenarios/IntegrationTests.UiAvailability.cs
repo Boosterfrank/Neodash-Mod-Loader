@@ -22,7 +22,7 @@ public sealed partial class IntegrationTests
 
         CreateLiveMod(paths.Game, "Availability", true);
         Assert(catalog.GetState(mod).HasMenuActions, "an enabled folder enables catalog menu actions");
-        Directory.Move(ModManager.GetModPath(paths.Game, "Availability", true), ModManager.GetModPath(paths.Game, "Availability", false));
+        ModManager.SetModEnabled(paths.Game, "Availability", enabled: false);
         Assert(catalog.GetState(mod).HasMenuActions, "a disabled folder enables catalog menu actions");
 
         Directory.Delete(ModManager.GetModPath(paths.Game, "Availability", false), true);

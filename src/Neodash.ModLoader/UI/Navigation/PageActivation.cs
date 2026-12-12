@@ -24,9 +24,6 @@ public sealed class PageActivation(IServiceProvider services) : IPageActivation
             case OnboardingPage onboarding:
                 onboarding.Activate(services.GetRequiredService<OnboardingController>());
                 break;
-            case ShellPage shell:
-                shell.Activate(services.GetRequiredService<ShellController>());
-                break;
             default:
                 throw new InvalidOperationException($"No controller is registered for {page.GetType().Name}.");
         }

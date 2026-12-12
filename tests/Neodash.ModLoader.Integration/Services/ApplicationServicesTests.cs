@@ -7,6 +7,164 @@ namespace Neodash.ModLoader.Integration;
 
 public sealed class ApplicationServicesTests
 {
+    [Theory]
+    [InlineData("", AppPage.Settings)]
+    [InlineData("game", AppPage.Home)]
+    public async Task ShellChoosesStartPageAndKeepsCancelledDraft(string path, AppPage initialPage)
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        game.Path = path;
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(AppPage.Shell);
+        Assert.Equal(initialPage, shell.SelectedSection);
+        Assert.Equal(initialPage, navigation.Page);
+
+        session.Reload();
+        session.StageEnabled(session.Mods, false);
+        dialogs.Choice = UnsavedChangesChoice.Cancel;
+        await shell.SelectAsync(AppPage.ModLibrary);
+        Assert.Equal(initialPage, shell.SelectedSection);
+        Assert.Equal(initialPage, navigation.Page);
+        Assert.True(session.HasUnsavedChanges);
+        Assert.Equal(0, workspace.ApplyCount);
+    }
+
+    [Theory]
+    [InlineData(AppPage.Onboarding)]
+    [InlineData(AppPage.Settings)]
+    public async Task SetupAndSettingsRecoveryHideAndBlockTitleNavigation(AppPage root)
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(root);
+        await shell.SelectAsync(AppPage.Home);
+
+        Assert.Null(shell.SelectedSection);
+        Assert.Equal(root, navigation.Page);
+        Assert.Equal(1, navigation.PageChanges);
+    }
+
+    [Fact]
+    public async Task TitleNavigationDoesNotReloadCurrentPageOrSwitchWhileBusy()
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(AppPage.Shell);
+        await shell.SelectAsync(AppPage.Home);
+        workspace.IsBusyValue = true;
+        await shell.SelectAsync(AppPage.ModLibrary);
+        Assert.Equal(1, navigation.PageChanges);
+        Assert.Equal(AppPage.Home, shell.SelectedSection);
+
+        workspace.IsBusyValue = false;
+        await shell.SelectAsync(AppPage.ModLibrary);
+        Assert.Equal(AppPage.ModLibrary, shell.SelectedSection);
+        Assert.Equal(AppPage.ModLibrary, navigation.Page);
+        Assert.Equal(2, navigation.PageChanges);
+    }
+
+    [Fact]
+    public async Task FailedTabNavigationKeepsTheCurrentSelectionAndAllowsRetry()
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(AppPage.Shell);
+        navigation.NavigationFailure = new InvalidOperationException("The page failed to load.");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => shell.SelectAsync(AppPage.ModLibrary));
+        Assert.Equal(AppPage.Home, shell.SelectedSection);
+        Assert.Equal(navigation.Page, shell.SelectedSection);
+
+        navigation.NavigationFailure = null;
+        await shell.SelectAsync(AppPage.ModLibrary);
+        Assert.Equal(AppPage.ModLibrary, shell.SelectedSection);
+        Assert.Equal(navigation.Page, shell.SelectedSection);
+        Assert.Equal(2, navigation.PageChanges);
+    }
+
+    [Fact]
+    public async Task FailedShellStartupKeepsRecoveryNavigationLocked()
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(AppPage.Settings);
+        navigation.NavigationFailure = new InvalidOperationException("Could not open My mods.");
+
+        Assert.Throws<InvalidOperationException>(() => shell.NavigateRoot(AppPage.Shell));
+        navigation.NavigationFailure = null;
+        await shell.SelectAsync(AppPage.ModLibrary);
+
+        Assert.Null(shell.SelectedSection);
+        Assert.Equal(AppPage.Settings, navigation.Page);
+        Assert.Equal(1, navigation.PageChanges);
+    }
+
+    [Fact]
+    public async Task PendingTabChoiceCannotOverrideSettingsRecovery()
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(AppPage.Shell);
+        session.Reload();
+        session.StageEnabled(session.Mods, false);
+        var choice = new TaskCompletionSource<UnsavedChangesChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialogs.UnsavedAnswer = choice.Task;
+        Task select = shell.SelectAsync(AppPage.ModLibrary);
+
+        shell.NavigateRoot(AppPage.Settings);
+        choice.SetResult(UnsavedChangesChoice.Discard);
+        await select;
+
+        Assert.Null(shell.SelectedSection);
+        Assert.Equal(AppPage.Settings, navigation.Page);
+        Assert.Equal(2, navigation.PageChanges);
+    }
+
+    [Fact]
+    public async Task SecondTabClickCannotBypassPendingConfirmation()
+    {
+        var (session, workspace, game, dialogs) = NewSession();
+        var navigation = new FakeWindow();
+        var shell = new ShellController(navigation, new NavigationGuard(session, workspace, dialogs), game);
+        shell.NavigateRoot(AppPage.Shell);
+        session.Reload();
+        session.StageEnabled(session.Mods, false);
+        var choice = new TaskCompletionSource<UnsavedChangesChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialogs.UnsavedAnswer = choice.Task;
+        var first = shell.SelectAsync(AppPage.ModLibrary);
+        await shell.SelectAsync(AppPage.Settings);
+        Assert.Equal(AppPage.Home, shell.SelectedSection);
+        choice.SetResult(UnsavedChangesChoice.Discard);
+        await first;
+
+        Assert.Equal(1, dialogs.UnsavedPrompts);
+        Assert.False(session.HasUnsavedChanges);
+        Assert.Equal(AppPage.ModLibrary, shell.SelectedSection);
+        Assert.Equal(2, navigation.PageChanges);
+    }
+
+    [Fact]
+    public void PreferencesOnlyNavigateAfterSetupStateIsPersisted()
+    {
+        var (_, workspace, game, dialogs) = NewSession();
+        var settings = new FakeSettings { SetupFailure = new IOException() };
+        var window = new FakeWindow();
+        var preferences = new PreferencesController(settings, game, workspace, dialogs, window, window);
+
+        Assert.Throws<IOException>(preferences.CompleteSetup);
+        Assert.Null(window.Page);
+        settings.SetupFailure = null;
+        preferences.CompleteSetup();
+        Assert.True(settings.IsSetupComplete);
+        Assert.Equal(AppPage.Shell, window.Page);
+    }
+
     [Fact]
     public async Task BusyGuardExplainsBlockedActionsAndAllowsIdleWork()
     {
@@ -78,6 +236,24 @@ public sealed class ApplicationServicesTests
     }
 
     [Fact]
+    public void BulkEditIsOneReversibleDraftWithoutWritingToDisk()
+    {
+        var (session, workspace, _, _) = NewSession();
+        session.Reload();
+        int changes = 0;
+        session.Changed += (_, _) => changes++;
+        session.StageEnabled(session.Mods.Where(mod => mod.IsEnabled), false);
+
+        Assert.Equal(1, changes);
+        Assert.True(session.HasUnsavedChanges);
+        Assert.False(session.Mods[0].IsEnabled);
+        session.Discard();
+        Assert.True(session.Mods[0].IsEnabled);
+        Assert.False(session.HasUnsavedChanges);
+        Assert.Equal(0, workspace.ApplyCount);
+    }
+
+    [Fact]
     public void DiscardRestoresDraftWithoutWorkspaceIo()
     {
         var (session, workspace, _, _) = NewSession();
@@ -87,6 +263,27 @@ public sealed class ApplicationServicesTests
         Assert.True(session.Mods[0].IsEnabled);
         Assert.False(session.HasUnsavedChanges);
         Assert.Equal(0, workspace.ApplyCount);
+    }
+
+    [Fact]
+    public void DelayedReloadCannotEraseADraftBeforeSaveOrDiscard()
+    {
+        var (session, workspace, _, _) = NewSession();
+        session.Reload();
+        var original = Assert.Single(session.Mods);
+        original.IsEnabled = false;
+
+        session.Reload();
+
+        Assert.Same(original, Assert.Single(session.Mods));
+        Assert.True(session.HasUnsavedChanges);
+        Assert.False(original.IsEnabled);
+        Assert.Equal(0, workspace.ApplyCount);
+
+        session.Discard();
+        session.Reload();
+        Assert.NotSame(original, Assert.Single(session.Mods));
+        Assert.False(session.HasUnsavedChanges);
     }
 
     [Fact]
@@ -391,6 +588,22 @@ public sealed class ApplicationServicesTests
         public void LogCrash(Exception exception) => throw new NotSupportedException();
         public string GetLocation(string name) => throw new NotSupportedException();
         public bool CanOpenLocation(string name) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeWindow : IAppNavigator, IWindowTheme, IFrameRoute
+    {
+        public AppPage? Page { get; private set; }
+        public int PageChanges { get; private set; }
+        public Exception? NavigationFailure { get; set; }
+        public void Navigate(AppPage destination)
+        {
+            if (NavigationFailure is not null)
+                throw NavigationFailure;
+            Page = destination;
+            PageChanges++;
+        }
+        public void NavigateRoot(AppPage destination) => Page = destination;
+        public void ApplyTheme(string? theme) => throw new NotSupportedException();
     }
 
     private sealed class FakeSettings : ISettingsService

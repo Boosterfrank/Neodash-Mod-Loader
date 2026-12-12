@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using Neodash_Mod_Loader.Models;
 
 namespace Neodash_Mod_Loader;
@@ -8,6 +7,7 @@ public static partial class ModOperations
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly ModLibraryCache Catalog = new(Client);
     public static bool IsBusy { get; private set; }
     public static event EventHandler? Changed;
 
@@ -35,43 +35,27 @@ public static partial class ModOperations
         string path = GamePathResolver.GetNeodashWin64Path();
         if (path.Length == 0) return [];
         var record = FindRecord(mod);
-        var candidates = record?.FolderNames ?? mod.FolderNames ?? [mod.Name, mod.Name.Replace(" ", ""), mod.Name.Replace(" ", "_")];
-        // This display name has always been distributed as CustomServer, including before installation records existed.
-        if (record is null && mod.Name.Equals("Neodash Custom Server", StringComparison.OrdinalIgnoreCase)) candidates = ["CustomServer"];
+        var knownFolders = record?.FolderNames ?? mod.FolderNames;
+        var candidates = knownFolders ?? GuessFolderNames(mod.Name);
         List<string> installed = [];
         string expectedIdentity = mod.Id ?? mod.Name;
         foreach (string folder in candidates)
         {
+            if (!ModPackageInstaller.IsValidFolderName(folder)) continue;
             InstalledModRecord? owner = FindRecordForFolder(folder);
             if (owner is not null && !string.Equals(owner.Id, expectedIdentity, StringComparison.OrdinalIgnoreCase)) continue;
             if (ModManager.IsModInstalled(path, folder) && !installed.Contains(folder, StringComparer.OrdinalIgnoreCase)) installed.Add(folder);
         }
-        return installed;
+        // Guesses are alternative spellings, never proof that several folders belong to one package.
+        return knownFolders is null && installed.Count > 1 ? [] : installed;
     }
 
-    public static async Task<ModLibraryResponse> LoadCatalogAsync(CancellationToken token = default)
-    {
-        string cache = Path.Combine(AppStorage.DirectoryPath, "mod-library.json");
-        string json;
-        try
-        {
-            json = await Client.GetStringAsync(Properties.ResourceStrings.GetRequired("ModLibraryUrl"), token);
-            var fresh = JsonSerializer.Deserialize(json, AppJsonContext.Default.ModLibraryResponse) ?? throw new JsonException("The mod library was empty.");
-            fresh.Validate();
-            try { AppStorage.WriteAtomically(cache, json); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppStorage.Log("Could not cache the mod library.", ex); }
-            return fresh;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !token.IsCancellationRequested)
-        {
-            AppStorage.Log("Using the cached mod library because the online library is unavailable.", ex);
-            if (!File.Exists(cache)) throw;
-            json = await File.ReadAllTextAsync(cache, token);
-        }
-        var cached = JsonSerializer.Deserialize(json, AppJsonContext.Default.ModLibraryResponse) ?? throw new JsonException("The cached library was empty.");
-        cached.Validate();
-        return cached;
-    }
+    private static List<string> GuessFolderNames(string name) =>
+        name.Equals("Neodash Custom Server", StringComparison.OrdinalIgnoreCase)
+            ? ["CustomServer"]
+            : [name, name.Replace(" ", ""), name.Replace(" ", "_")];
+
+    public static Task<ModLibraryResponse> LoadCatalogAsync(CancellationToken token = default) => Catalog.LoadAsync(token);
 
     public static Task InstallCatalogAsync(ModLibraryItem mod, IProgress<OperationProgress>? progress = null, CancellationToken token = default) =>
         RunAsync(async path =>
@@ -171,8 +155,7 @@ public static partial class ModOperations
             if (!SameGame(item.GamePath, path) || !item.FolderNames.Exists(f => folders.Contains(f, StringComparer.OrdinalIgnoreCase))) continue;
             item.FolderNames.RemoveAll(f => folders.Contains(f, StringComparer.OrdinalIgnoreCase));
             if (item.BackupPath is not null) supersededBackups.Add(item.BackupPath);
-            item.BackupPath = null;
-            item.BackupVersion = null;
+            item.ClearBackup();
             if (item.FolderNames.Count == 0)
             {
                 SettingsManager.Current.Installations.Remove(item);
@@ -186,7 +169,7 @@ public static partial class ModOperations
     public static async Task ReinstallFolderAsync(string folderName, IProgress<OperationProgress>? progress = null, CancellationToken token = default)
     {
         var record = FindRecordForFolder(folderName);
-        if (record?.DownloadUrl is null)
+        if (record is null)
         {
             var catalog = await LoadCatalogAsync(token);
             var mod = catalog.Mods?.Find(m => GetInstalledFolders(m).Contains(folderName, StringComparer.OrdinalIgnoreCase));
@@ -195,6 +178,8 @@ public static partial class ModOperations
         }
         else
         {
+            if (record.DownloadUrl is null)
+                throw new InvalidOperationException("This version has no recorded download. Import its ZIP or folder again to repair it.");
             await InstallCatalogAsync(new ModLibraryItem { Id = record.Id, Name = record.Name, Version = record.Version,
                 DownloadURL = record.DownloadUrl, Sha256 = record.Sha256, FolderNames = record.FolderNames }, progress, token);
         }
@@ -204,14 +189,13 @@ public static partial class ModOperations
     {
         var record = FindRecordForFolder(folderName);
         if (record?.BackupPath is null) throw new InvalidOperationException("No update backup is available for this mod.");
-        string currentVersion = record.Version;
         string oldBackup = record.BackupPath;
         List<string> previousFolders = [.. record.FolderNames];
         var before = SettingsManager.CaptureSnapshot();
         EnsureBackupCanRestore(path, record, ModPackageInstaller.InspectBackup(path, oldBackup, AppStorage.BackupsPath));
         var result = await Task.Run(() => ModPackageInstaller.RestoreBackup(path, oldBackup, AppStorage.BackupsPath));
         EnsureSuccess(result, CancellationToken.None);
-        UpdateRecordAfterRestore(record, result, currentVersion);
+        UpdateRecordAfterRestore(record, result);
         try { SettingsManager.SaveSettings(); ProfileManager.ReconcilePackageFoldersAndSync(path, previousFolders, record.FolderNames); }
         catch (Exception original)
         {
@@ -229,12 +213,15 @@ public static partial class ModOperations
         else PruneBackup(oldBackup, result.BackupPath);
     }, CancellationToken.None);
 
-    private static void UpdateRecordAfterRestore(InstalledModRecord record, ModInstallResult result, string currentVersion)
+    private static void UpdateRecordAfterRestore(InstalledModRecord record, ModInstallResult result)
     {
-        record.Version = record.BackupVersion ?? "unknown";
+        // A pre-existing backup may have no source. Never repair it with a different version's ZIP.
+        (record.Version, record.BackupVersion) = (record.BackupVersion ?? "unknown", record.Version);
+        (record.DownloadUrl, record.BackupDownloadUrl) = (record.BackupDownloadUrl, record.DownloadUrl);
+        (record.Sha256, record.BackupSha256) = (record.BackupSha256, record.Sha256);
         record.FolderNames = result.Folders;
-        record.BackupVersion = currentVersion;
         record.BackupPath = result.BackupPath;
+        if (record.BackupPath is null) record.ClearBackup();
         if (record.FolderNames.Count == 0)
         {
             SettingsManager.Current.Installations.Remove(record);
@@ -295,6 +282,12 @@ public static partial class ModOperations
             if (!SameGame(previous.GamePath, path)) continue;
             if (previous.Id.Equals(record.Id, StringComparison.OrdinalIgnoreCase))
             {
+                if (record.BackupPath is not null)
+                {
+                    record.BackupVersion = previous.Version;
+                    record.BackupDownloadUrl = previous.DownloadUrl;
+                    record.BackupSha256 = previous.Sha256;
+                }
                 previousFolders.AddRange(previous.FolderNames);
                 if (previous.BackupPath is not null) supersededBackups.Add(previous.BackupPath);
                 records.Remove(previous);
@@ -315,11 +308,7 @@ public static partial class ModOperations
     {
         int removed = previous.FolderNames.RemoveAll(f => replacedFolders.Contains(f, StringComparer.OrdinalIgnoreCase));
         if (removed > 0 && previous.BackupPath is not null) supersededBackups.Add(previous.BackupPath);
-        if (removed > 0)
-        {
-            previous.BackupPath = null;
-            previous.BackupVersion = null;
-        }
+        if (removed > 0) previous.ClearBackup();
         if (previous.FolderNames.Count == 0)
         {
             records.Remove(previous);
@@ -367,10 +356,10 @@ public static partial class ModOperations
     {
         List<string> ordered = folders.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         ordered.Sort(StringComparer.OrdinalIgnoreCase);
-        return "local:" + string.Join("|", ordered);
+        return InstalledModRecord.LocalIdPrefix + string.Join("|", ordered);
     }
 
-    private static bool IsLocalIdentity(string identity) => identity.StartsWith("local:", StringComparison.OrdinalIgnoreCase);
+    private static bool IsLocalIdentity(string identity) => identity.StartsWith(InstalledModRecord.LocalIdPrefix, StringComparison.OrdinalIgnoreCase);
 
     private static bool FoldersOverlap(IEnumerable<string> first, IReadOnlyList<string> second)
     {

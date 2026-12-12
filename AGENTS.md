@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-The Windows x64 app manages Neodash UE4SS mods using WinUI 3, .NET 10, and C# 14.
+The Windows x64 app manages Neodash UE4SS mods using WinUI 3, .NET 11, and C# 15.
 
 - `src/Neodash.ModLoader/`: WinUI application project; only app/window entry points and project manifests belong at its root.
 - `Core/`: UI-free operations grouped by configuration, downloads, filesystem, game, mods, profiles, settings, storage, and UE4SS.
@@ -13,7 +13,7 @@ The Windows x64 app manages Neodash UE4SS mods using WinUI 3, .NET 10, and C# 14
 
 ## Build, Test, and Development Commands
 
-Run from the repository root on Windows with PowerShell 7.2+ and the exact .NET 10 SDK selected by `global.json`. Nullable reference checking and C# 14 are enabled centrally in `Directory.Build.props`. Commit dependency lockfiles; verification uses locked restore. The app is not published to NuGet.
+Run from the repository root on Windows with PowerShell 7.2+ and the exact .NET 11 SDK selected by `global.json`. Nullable reference checking and C# 15 are enabled centrally in `Directory.Build.props`. Commit dependency lockfiles; verification uses locked restore. The app is not published to NuGet.
 
 - `./eng/Verify.ps1`: restore, rebuild with warnings as errors, run regressions, collect core coverage, and validate a self-contained single-EXE publish.
 - `dotnet build 'Neodash.ModLoader.slnx' -c Debug -p:Platform=x64`: build the development solution.
@@ -30,7 +30,7 @@ Use constructor injection for services and controllers. Register shared core ada
 
 ## Testing Guidelines
 
-Use xUnit v3 `[Fact]` methods with descriptive PascalCase names such as `CancelledInstallLeavesGameUnchanged`. Keep native .NET 10 Microsoft Testing Platform selection in `global.json`; the test project is an executable, not a VSTest library. Register filesystem scenarios in `IntegrationTests.cs`; place implementations in `Scenarios/IntegrationTests.<Feature>.cs` and reuse `Host/` fixtures and process isolation. Keep filesystem fixtures under `tests/.scratch/`. Pure application-service tests use injected fakes and must not touch real settings or game files.
+Use xUnit v3 `[Fact]` methods with descriptive PascalCase names such as `CancelledInstallLeavesGameUnchanged`. Keep native .NET 11 Microsoft Testing Platform selection in `global.json`; the test project is an executable, not a VSTest library. Register filesystem scenarios in `IntegrationTests.cs`; place implementations in `Scenarios/IntegrationTests.<Feature>.cs` and reuse `Host/` fixtures and process isolation. Keep filesystem fixtures under `tests/.scratch/`. Pure application-service tests use injected fakes and must not touch real settings or game files.
 
 Add regressions for behavior changes, especially rollback, unsafe paths, ownership, and settings compatibility. Coverlet measures linked core sources; verification requires valid, nonempty coverage but sets no percentage threshold. Tests require junction creation permissions and exclude live WinUI/game checks; document manual verification separately.
 

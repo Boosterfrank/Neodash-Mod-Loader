@@ -19,7 +19,8 @@ public sealed partial class IntegrationTests
             {
                 Id = "example", Name = "Example", Version = "3.0.0", GamePath = paths.Game,
                 FolderNames = ["Example", "Support"], DownloadUrl = "https://example.invalid/mod.zip",
-                Sha256 = new string('a', 64), BackupPath = paths.Backups, BackupVersion = "2.0.0"
+                Sha256 = new string('a', 64), BackupPath = paths.Backups, BackupVersion = "2.0.0",
+                BackupDownloadUrl = "https://example.invalid/previous.zip", BackupSha256 = new string('b', 64)
             }],
             Ue4ssInstallations = [new Ue4SsInstallationRecord
             {
@@ -52,7 +53,8 @@ public sealed partial class IntegrationTests
             Assert(installation.Id == "example" && installation.Name == "Example" && installation.Version == "3.0.0"
                 && installation.GamePath == paths.Game && installation.FolderNames.SequenceEqual(["Example", "Support"])
                 && installation.DownloadUrl == "https://example.invalid/mod.zip" && installation.Sha256 == new string('a', 64)
-                && installation.BackupPath == paths.Backups && installation.BackupVersion == "2.0.0",
+                && installation.BackupPath == paths.Backups && installation.BackupVersion == "2.0.0"
+                && installation.BackupDownloadUrl == "https://example.invalid/previous.zip" && installation.BackupSha256 == new string('b', 64),
                 "round trips preserve every installed-package ownership and recovery field");
             var runtime = loaded.Ue4ssInstallations.Single();
             Assert(runtime.GamePath == paths.Game && runtime.Version == "3.0.1" && runtime.Files.SequenceEqual(["dwmapi.dll", "ue4ss/UE4SS.dll"]),

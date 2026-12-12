@@ -8,6 +8,16 @@ namespace Neodash.ModLoader.Integration;
 public sealed class DownloadTransferTests
 {
     [Fact]
+    public async Task OverlongChunkIsRejectedBeforeWriting()
+    {
+        using var input = new MemoryStream([1, 2, 3]);
+        using var output = new MemoryStream();
+        await Assert.ThrowsAsync<InvalidDataException>(() => DownloadTransfer.CopyAndVerifyAsync(
+            input, output, 2, null, null, TestContext.Current.CancellationToken));
+        Assert.Equal(0, output.Length);
+    }
+
+    [Fact]
     public void CreateProgressForKnownLengthIncludesPercentSpeedAndEta()
     {
         OperationProgress progress = DownloadTransfer.CreateProgress(1024, 4096, TimeSpan.FromSeconds(2));

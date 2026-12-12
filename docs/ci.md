@@ -1,6 +1,6 @@
 # CI and build maintenance
 
-This is a Windows desktop application. CI builds and tests the app, verifies its self-contained executable, and exercises its installer. It does not pack or publish NuGet packages, create GitHub releases, or deploy anything.
+Windows CI builds and tests the app and verifies its self-contained executable. A separate [release workflow](../.github/workflows/release.yml) publishes stable versions from matching tags.
 
 The workflow structure follows [CheatEngine.SDK](https://github.com/CheatEngineNet/CheatEngine.SDK/tree/main/.github/workflows) and [CheatEngine.Client](https://github.com/CheatEngineNet/CheatEngine.Client/tree/main/.github/workflows), with checks specific to this loader.
 
@@ -10,7 +10,8 @@ The workflow structure follows [CheatEngine.SDK](https://github.com/CheatEngineN
 | --- | --- |
 | `main-ci.yml` | Verify every push to `main`; also supports a manual run. Main runs are not cancelled by newer pushes. |
 | `pull-request-ci.yml` | Verify pull requests and merge queue candidates; cancel superseded runs for the same request or queue ref. |
-| `ci.yml` → Build and test | Independently restore, rebuild, and test Debug and Release on `windows-2025`. Release also publishes and tests the installer. |
+| `ci.yml` → Build and test | Independently restore, rebuild, and test Debug and Release on `windows-2025`. Release also verifies a portable publish. |
+| `release.yml` | Verify manually without publishing, or publish from a matching stable version tag in the upstream repository. |
 | Workflow and script checks | Parse all `eng/` and `scripts/` PowerShell files, run actionlint, and run offline zizmor security checks. |
 | Optional GitHub dependency review | When configured, review dependency changes on pull requests. Required high/critical package auditing runs in both Windows restores regardless of this optional integration. |
 | `CI / Gate` | Require all three upstream jobs, including both matrix configurations, to succeed. Failed, cancelled, and skipped required jobs cannot pass. |
@@ -23,19 +24,17 @@ The zizmor configuration disables only `self-repository`: the pinned actionlint 
 
 ## Reproducible builds
 
-`global.json` selects the exact .NET SDK and native Microsoft Testing Platform runner. `Directory.Build.props` shares C# 14, nullable reference checking, implicit usings, and dependency lockfile policy across the app and tests. Both projects are non-packable.
+`global.json` selects the exact .NET SDK and native Microsoft Testing Platform runner. `Directory.Build.props` shares C# 15, nullable reference checking, implicit usings, and dependency lockfile policy across the app and tests. Both projects are non-packable.
 
 Committed `packages.lock.json` files describe consumed dependencies. `eng/Verify.ps1` restores with `--locked-mode`, so changing a dependency without updating its lockfile fails before compilation. NuGet audits both direct and transitive packages during restore. High/critical vulnerabilities and audit-source errors fail validation independently of GitHub's optional dependency-review service. The policy is shared in `Directory.Build.props`; see [Microsoft's audit documentation](https://learn.microsoft.com/nuget/concepts/auditing-packages). CI builds treat warnings as errors. xUnit's built-in TRX reporter records every test, skipped tests fail, and verification rejects empty or incomplete runs.
 
 Coverlet measures linked production sources in the isolated test harness. Reports exclude tests, substitutes, generated sources, WinUI, and production sources outside that harness. A valid nonempty report is required; no coverage percentage threshold is currently enforced. This is not whole-app coverage.
 
-Release validation checks matching app/installer versions, exactly one self-contained x64 executable, embedded Git commit, and a SHA-256 manifest. It explicitly disables the project's automatic post-build publish while compiling, then publishes once after tests succeed.
+Release validation checks matching app, assembly, file and manifest versions, exactly one self-contained x64 executable, embedded Git commit, and a SHA-256 manifest. It explicitly disables the project's automatic post-build publish while compiling, then publishes once after tests succeed.
 
-## Installer toolchain
+## GitHub Releases
 
-`eng/Install-InnoSetup.ps1` downloads **Inno Setup 6.7.3** from its [official release](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3), checks its pinned SHA-256 and installer version, and provisions it in portable mode without administrator installation or PATH changes. CI uses `RUNNER_TEMP`; local use defaults to ignored `artifacts/tools/`. An existing Inno Setup 6.4+ compiler can also be supplied directly to `eng/TestInstaller.ps1`.
-
-`TestInstaller.ps1` compiles the shipping installer and exercises an isolated variant with the same payload and cleanup implementation. Its scenarios cover fresh install, legacy DLL/language-folder cleanup, user-file preservation, reinstall, locked files, junction rejection, and uninstall. It never targets a real app or game installation. Production elevation, shortcuts, Restart Manager, and interactive wizard behavior still require manual testing.
+The release workflow verifies the version, commit and hash with `eng/PrepareRelease.ps1`. Its publication job alone has write permission. It checks the tag against the built commit, compares the uploaded asset with the build SHA-256 and size, then publishes the draft and checks the latest release. The v2.0.0 workflow additionally builds a separate migration artifact for the previous loader. See the [handoff procedure](development.md#one-time-handoff-from-141).
 
 ## Local verification
 
@@ -45,13 +44,10 @@ Run these commands sequentially from a Windows PowerShell 7.2+ terminal:
 ./eng/VerifyScripts.ps1
 ./eng/Verify.ps1 -Configuration Debug -SkipPublish
 ./eng/Verify.ps1
-$compiler = ./eng/Install-InnoSetup.ps1
-./eng/TestInstaller.ps1 -CompilerPath $compiler
+./eng/PrepareRelease.ps1 -Tag v2.0.0
 ```
 
-The first portable compiler setup needs network access. Subsequent verification can reuse the returned `ISCC.exe` path without rerunning setup.
-
-CI uploads configuration-specific TRX results, linked-core coverage, and diagnostics for seven days, including when checks fail. Successful Release runs upload the single EXE and installer for fourteen days. The publish manifest is under `artifacts/logs/publish-manifest.json`; installer results and payload hashes are under `artifacts/installer-verification/run-*/results.json`. These are development artifacts, not signed releases.
+Use the tag matching the version under test. CI uploads configuration-specific TRX results, coverage and diagnostics for seven days, including on failure. Successful Release runs retain the single EXE for fourteen days. See `artifacts/logs/publish-manifest.json` for the verified output metadata.
 
 ## Updating tools and dependencies
 
@@ -64,4 +60,4 @@ dotnet restore Neodash.ModLoader.slnx -p:Platform=x64 --force-evaluate '-bl:arti
 ./eng/Verify.ps1
 ```
 
-Review the lockfile diff and run installer verification before merging distribution changes. SDK updates can change implicit runtime packages as well as direct dependencies. For actionlint or Inno Setup updates, change the version and SHA-256 together after checking the upstream release. Keep the workflow action SHAs and their version comments aligned.
+Review the lockfile diff and test the release workflow manually before merging distribution changes. SDK updates can change implicit runtime packages as well as direct dependencies. For actionlint updates, change the version and SHA-256 together after checking the upstream release. Keep the workflow action SHAs and their version comments aligned.

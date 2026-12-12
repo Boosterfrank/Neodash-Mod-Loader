@@ -68,11 +68,10 @@ public sealed partial class HomePageController(IModEditSession edits, IModWorksp
             Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task CreateProfileAsync()
-    {
-        if (await profileActions.CreateAsync())
-            Reload();
-    }
+    public Task CreateProfileAsync() => ReloadAfterAsync(profileActions.CreateAsync());
+    public Task DeleteProfileAsync() => ReloadAfterAsync(profileActions.DeleteAsync());
+    public Task ImportProfileAsync() => ReloadAfterAsync(profileActions.ImportAsync());
+    public Task ExportProfileAsync() => profileActions.ExportAsync();
 
     public async Task RenameProfileAsync()
     {
@@ -80,73 +79,32 @@ public sealed partial class HomePageController(IModEditSession edits, IModWorksp
             Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task DeleteProfileAsync()
-    {
-        if (await profileActions.DeleteAsync())
-            Reload();
-    }
-
-    public Task ExportProfileAsync() => profileActions.ExportAsync();
-    public async Task ImportProfileAsync()
-    {
-        if (await profileActions.ImportAsync())
-            Reload();
-    }
-
-    public async Task ImportZipAsync()
-    {
-        if (await modActions.ImportZipAsync())
-            Reload();
-    }
-
-    public async Task ImportFolderAsync()
-    {
-        if (await modActions.ImportFolderAsync())
-            Reload();
-    }
-
-    public async Task ImportDroppedAsync(IReadOnlyList<DroppedMod> dropped)
-    {
-        if (await modActions.ImportDroppedAsync(dropped))
-            Reload();
-    }
-
+    public Task ImportZipAsync() => ReloadAfterAsync(modActions.ImportZipAsync());
+    public Task ImportFolderAsync() => ReloadAfterAsync(modActions.ImportFolderAsync());
+    public Task ImportDroppedAsync(IReadOnlyList<DroppedMod> dropped) => ReloadAfterAsync(modActions.ImportDroppedAsync(dropped));
+    public Task ReportDropFailureAsync(Exception exception) => modActions.ReportDropFailureAsync(exception);
     public Task OpenModFolderAsync(string name) => modActions.OpenModFolderAsync(name);
     public bool CanOpenInCode => modActions.CanOpenInCode;
     public bool HasLuaScripts(string name) => modActions.HasLuaScripts(name);
     public Task OpenInCodeAsync(string name) => modActions.OpenInCodeAsync(name);
-    public async Task CreateLuaModAsync()
-    {
-        if (await modActions.CreateLuaAsync()) Reload();
-    }
-    public Task ReportDropFailureAsync(Exception exception) => modActions.ReportDropFailureAsync(exception);
-    public async Task UninstallAsync(string name)
-    {
-        if (await modActions.UninstallAsync(name))
-            Reload();
-    }
+    public Task CreateLuaModAsync() => ReloadAfterAsync(modActions.CreateLuaAsync());
+    public Task UninstallAsync(string name) => ReloadAfterAsync(modActions.UninstallAsync(name));
+    public Task RepairAsync(string name) => ReloadAfterAsync(modActions.RepairAsync(name));
+    public Task RestoreAsync(string name) => ReloadAfterAsync(modActions.RestoreAsync(name));
 
-    public async Task RepairAsync(string name)
+    private async Task ReloadAfterAsync(Task<bool> operation)
     {
-        if (await modActions.RepairAsync(name))
-            Reload();
-    }
-
-    public async Task RestoreAsync(string name)
-    {
-        if (await modActions.RestoreAsync(name))
+        if (await operation && _active)
             Reload();
     }
 
     public bool HasModConfiguration(string name) => modActions.HasConfiguration(name);
     public Task EditConfigurationAsync(string name) => modActions.EditConfigurationAsync(name);
-    public async Task ApplyAllAsync(IEnumerable<EditableMod> mods, bool enabled)
+    public async Task StageAllAsync(IEnumerable<EditableMod> mods, bool enabled)
     {
         if (!await navigation.EnsureNotBusyAsync())
             return;
-        foreach (EditableMod mod in mods)
-            mod.IsEnabled = enabled;
-        await edits.SaveAsync();
+        edits.StageEnabled(mods, enabled);
     }
 
     private void WorkspaceChanged(object? sender, EventArgs e) => dispatcher.Post(() =>

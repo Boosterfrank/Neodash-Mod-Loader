@@ -29,6 +29,9 @@ internal static class DownloadTransfer
             if (received > MaximumBytes)
                 throw new InvalidDataException("The download exceeded the supported 1 GB limit.");
 
+            if (expectedLength is long declared && received > declared)
+                throw new InvalidDataException("The download exceeded the advertised size.");
+
             await output.WriteAsync(buffer.AsMemory(0, count), token);
             hash.AppendData(buffer.AsSpan(0, count));
             if (elapsed.Elapsed - lastReport >= ProgressInterval)
@@ -47,7 +50,7 @@ internal static class DownloadTransfer
         {
             progress?.Report(finalProgress with { Message = "Verifying download…" });
             if (!Convert.ToHexString(hash.GetHashAndReset()).Equals(sha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The download checksum did not match the mod library. No game files were changed.");
+                throw new InvalidDataException("The downloaded file did not match its published checksum.");
         }
         progress?.Report(finalProgress with { Message = "Download complete", Percent = 100 });
     }

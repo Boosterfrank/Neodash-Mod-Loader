@@ -6,10 +6,84 @@
     xmlns:local="using:Neodash_Mod_Loader">
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="TitleBarBrush" Color="#101622" />
+                    <SolidColorBrush x:Key="WorkspaceBrush" Color="#151B27" />
+                    <SolidColorBrush x:Key="ListSurfaceBrush" Color="#1C2432" />
+                    <SolidColorBrush x:Key="RowDividerBrush" Color="#324054" />
+                    <SolidColorBrush x:Key="LoaderAccentBrush" Color="#56DFF5" />
+                    <SolidColorBrush x:Key="OnLoaderAccentBrush" Color="#082332" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#B3C4D8" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="TitleBarBrush" Color="#E1EBF5" />
+                    <SolidColorBrush x:Key="WorkspaceBrush" Color="#EEF4FA" />
+                    <SolidColorBrush x:Key="ListSurfaceBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="RowDividerBrush" Color="#D7E1EC" />
+                    <SolidColorBrush x:Key="LoaderAccentBrush" Color="#006783" />
+                    <SolidColorBrush x:Key="OnLoaderAccentBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#455A72" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="TitleBarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="WorkspaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="ListSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="RowDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="LoaderAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="OnLoaderAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">960</x:Double>
+            <Thickness x:Key="WorkspacePadding">28,22,28,20</Thickness>
+            <Style x:Key="PageHeading" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+                <Setter Property="FontSize" Value="30" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level1" />
+            </Style>
+            <Style x:Key="SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+            </Style>
+            <Style x:Key="DetailText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource SecondaryTextBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="FontSize" Value="13" />
+            </Style>
+            <Style x:Key="ListPanel" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource ListSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource RowDividerBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+            </Style>
+            <Style x:Key="ModListRow" TargetType="ListViewItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+            </Style>
+            <Style x:Key="TitleNavigationButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="MinWidth" Value="40" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Padding" Value="10,5" />
+            </Style>
+            <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource LoaderAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource OnLoaderAccentBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="18,8" />
+            </Style>
+            <Style x:Key="IconAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="MinWidth" Value="36" />
+                <Setter Property="MinHeight" Value="34" />
+            </Style>
             <DataTemplate x:Key="DesktopActionLabelTemplate">
                 <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" />
             </DataTemplate>
@@ -17,7 +91,7 @@
                 <Setter Property="MinHeight" Value="32" />
                 <Setter Property="ContentTemplate" Value="{StaticResource DesktopActionLabelTemplate}" />
             </Style>
-            <Style x:Key="DesktopAccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Style x:Key="DesktopAccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryAction}">
                 <Setter Property="MinHeight" Value="32" />
                 <Setter Property="ContentTemplate" Value="{StaticResource DesktopActionLabelTemplate}" />
             </Style>

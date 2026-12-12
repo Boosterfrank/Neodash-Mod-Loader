@@ -32,8 +32,6 @@ function Invoke-DotnetCheck {
 
 Push-Location $repository
 try {
-    Write-Host 'Running installer cleanup validation...'
-    & (Join-Path $PSScriptRoot 'VerifyInstaller.ps1')
     Invoke-DotnetCheck 'restore' @('restore', 'Neodash.ModLoader.slnx', '--locked-mode', '-p:Platform=x64')
     Invoke-DotnetCheck 'coverage-tool-restore' @('tool', 'restore')
     Invoke-DotnetCheck 'build' @('build', 'Neodash.ModLoader.slnx', '--no-restore', '-c', $Configuration,
@@ -45,7 +43,7 @@ try {
     # Instrument before starting MTP so fresh child hosts execute the same instrumented production sources.
     # Resolve deterministic CI PDB paths back to this checkout without excluding missing virtual source paths.
     ('|' + $repository + [IO.Path]::DirectorySeparatorChar + '=/_/') | Set-Content -LiteralPath $coverageMapping
-    $testAssembly = Join-Path $repository "tests/Neodash.ModLoader.Integration/bin/$Configuration/net10.0-windows/Neodash.ModLoader.Integration.dll"
+    $testAssembly = Join-Path $repository "tests/Neodash.ModLoader.Integration/bin/$Configuration/net11.0-windows/Neodash.ModLoader.Integration.dll"
     # xUnit v3 supplies its own TRX reporter; no VSTest bridge or extra reporting package is needed.
     # Its filename must be a basename, with the directory passed separately to MTP.
     $testArguments = "test --project tests/Neodash.ModLoader.Integration/Neodash.ModLoader.Integration.csproj --no-build --no-restore -c $Configuration -p:Platform=AnyCPU --fail-skips on --no-ansi --report-xunit-trx --report-xunit-trx-filename integration.trx --results-directory ""$resultsDirectory"" -bl:""$(Join-Path $logs 'tests-{}.binlog')"""
@@ -105,10 +103,9 @@ try {
         throw 'Publishing must include the .NET and Windows App SDK runtimes in a self-contained win-x64 single file.'
     }
     [xml] $packageManifest = Get-Content -LiteralPath (Join-Path $repository 'src/Neodash.ModLoader/Package.appxmanifest') -Raw
-    $installerVersion = [regex]::Match((Get-Content -LiteralPath (Join-Path $repository 'installer.iss') -Raw), '(?m)^AppVersion=(.+)$').Groups[1].Value.Trim()
     if ($properties.Version -ne $properties.AssemblyVersion -or $properties.Version -ne $properties.FileVersion -or
-        $properties.Version -ne $packageManifest.Package.Identity.Version -or $properties.Version -ne $installerVersion) {
-        throw 'App, assembly, file, package manifest and installer versions must match.'
+        $properties.Version -ne $packageManifest.Package.Identity.Version) {
+        throw 'App, assembly, file and package manifest versions must match.'
     }
 
     # Clear only the verified build output, and refuse to recurse through junctions or symbolic links.
@@ -131,7 +128,8 @@ try {
         throw "Expected exactly Neodash Mod Loader.exe in publish output; found $($files.Count) files."
     }
     $publishedVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($files[0].FullName)
-    if ($publishedVersion.FileVersion -ne $properties.Version -or $publishedVersion.ProductVersion.Split('+')[0] -ne $properties.Version) {
+    if ($publishedVersion.ProductName -cne 'Neodash Mod Loader' -or
+        $publishedVersion.FileVersion -ne $properties.Version -or $publishedVersion.ProductVersion.Split('+')[0] -ne $properties.Version) {
         throw 'Published EXE file and product versions must match the app version.'
     }
     $commit = & git rev-parse HEAD

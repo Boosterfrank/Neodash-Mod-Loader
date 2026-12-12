@@ -71,6 +71,63 @@ public sealed partial class IntegrationTests
         Assert(SnapshotCount(AppStorage.BackupsPath) == uninstallSnapshots, "late-start uninstall removes its transient recovery snapshot");
     }
 
+    private static async Task RestoreRepairSource(string scratch)
+    {
+        string script = await PrepareRepairBackup(scratch, hasOriginalSource: true);
+        await ModOperations.RestoreFolderAsync("RepairMod");
+        SettingsManager.LoadSettings();
+        InstalledModRecord older = SettingsManager.Current.Installations.Single();
+        Assert(await File.ReadAllTextAsync(script) == "first" && older.Version == "1.0", "restore switches files and version together");
+        Assert(older.DownloadUrl == "https://example.invalid/first.zip" && older.Sha256 == new string('a', 64),
+            "repair must fetch and verify the restored version");
+
+        await ModOperations.RestoreFolderAsync("RepairMod");
+        SettingsManager.LoadSettings();
+        InstalledModRecord newer = SettingsManager.Current.Installations.Single();
+        Assert(await File.ReadAllTextAsync(script) == "second" && newer.Version == "2.0", "a second restore reverses the file switch");
+        Assert(newer.DownloadUrl == "https://example.invalid/second.zip" && newer.Sha256 == new string('b', 64),
+            "the reverse backup retains the newer repair source");
+    }
+
+    private static async Task RestoreWithoutRepairSource(string scratch)
+    {
+        await PrepareRepairBackup(scratch, hasOriginalSource: false);
+        await ModOperations.RestoreFolderAsync("RepairMod");
+        SettingsManager.LoadSettings();
+        InstalledModRecord restored = SettingsManager.Current.Installations.Single();
+        Assert(restored.Version == "1.0" && restored.DownloadUrl is null && restored.Sha256 is null,
+            "a backup without a recorded source must not advertise a different version for repair");
+        await AssertThrowsAsync<InvalidOperationException>(() => ModOperations.ReinstallFolderAsync("RepairMod"),
+            "repair cannot substitute a current catalog download for a restored version with no source");
+    }
+
+    private static async Task<string> PrepareRepairBackup(string scratch, bool hasOriginalSource)
+    {
+        var paths = NewGame(scratch, "repair-source");
+        await File.WriteAllTextAsync(Path.Combine(paths.Game, "Runway-Win64-Shipping.exe"), string.Empty);
+        SettingsManager.Current.GameDirectory = paths.Game;
+        SettingsManager.SaveSettings();
+        ProfileManager.CreateProfile("Repair source", paths.Game);
+
+        // Use the real package transaction with local archives and seed the download metadata offline.
+        foreach (string version in new[] { "first", "second" })
+        {
+            string zip = Path.Combine(paths.Root, version + ".zip");
+            CreateZip(zip, ("RepairMod/Scripts/main.lua", version));
+            await ModOperations.ImportZipAsync(zip);
+            InstalledModRecord record = SettingsManager.Current.Installations.Single();
+            record.Version = version == "first" ? "1.0" : "2.0";
+            if (version == "second" || hasOriginalSource)
+            {
+                record.DownloadUrl = $"https://example.invalid/{version}.zip";
+                record.Sha256 = new string(version == "first" ? 'a' : 'b', 64);
+            }
+            SettingsManager.SaveSettings();
+            SettingsManager.LoadSettings();
+        }
+        return Path.Combine(paths.Game, "Mods", "RepairMod", "Scripts", "main.lua");
+    }
+
     private static async Task ServiceTransactions(string scratch)
     {
         var paths = NewGame(scratch, "services");
@@ -183,10 +240,15 @@ public sealed partial class IntegrationTests
         string package = Path.Combine(paths.Root, "pair.zip");
         CreateZip(package, ("PairA/Scripts/main.lua", "a"), ("PairB/Scripts/main.lua", "b"));
         await ModOperations.ImportZipAsync(package);
-        Assert(ModOperations.FindRecordForFolder("PairA")?.BackupPath is not null, "multi-folder installation starts with a restore snapshot");
+        var pair = ModOperations.FindRecordForFolder("PairA")!;
+        Assert(pair.BackupPath is not null, "multi-folder installation starts with a restore snapshot");
+        pair.BackupVersion = "1.0";
+        pair.BackupDownloadUrl = "https://example.invalid/pair.zip";
+        pair.BackupSha256 = new string('a', 64);
         await ModOperations.UninstallFoldersAsync(["PairA"]);
         InstalledModRecord remaining = ModOperations.FindRecordForFolder("PairB")!;
-        Assert(remaining.BackupPath is null, "partial uninstall invalidates a backup that could restore removed folders");
+        Assert(remaining is { BackupPath: null, BackupVersion: null, BackupDownloadUrl: null, BackupSha256: null },
+            "partial uninstall invalidates the entire backup and its repair metadata");
         await AssertThrowsAsync<InvalidOperationException>(() => ModOperations.RestoreFolderAsync("PairB"), "partial uninstall cannot restore through an invalidated historical backup");
         Assert(!ModManager.IsModInstalled(paths.Game, "PairA") && ModManager.IsModInstalled(paths.Game, "PairB"), "invalidated restore does not recreate a removed folder");
     }

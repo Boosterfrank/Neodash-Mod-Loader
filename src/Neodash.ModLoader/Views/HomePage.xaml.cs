@@ -1,28 +1,19 @@
-using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Input;
 using Neodash_Mod_Loader.Services;
 using Neodash_Mod_Loader.Ui;
 using System.Collections.ObjectModel;
-using System.Numerics;
-using Windows.UI.ViewManagement;
 
 namespace Neodash_Mod_Loader.Views;
 
 public sealed partial class HomePage : Page
 {
-    private const string TranslationProperty = "Translation";
-    private readonly UISettings _uiSettings = new();
     private HomePageController? _controller;
     private bool _isUpdatingProfiles;
     private bool _subscriptionsActive;
-    private int _previousModTabIndex = -1;
-    private Visual? _animatedTabVisual;
     public ObservableCollection<ModItem> Mods { get; } = [];
     public ObservableCollection<ModItem> FilteredMods { get; } = [];
-    public bool HasUnsavedChanges => _controller?.HasUnsavedChanges == true;
+    private bool HasUnsavedChanges => _controller?.HasUnsavedChanges == true;
 
     public HomePage()
     {
@@ -42,13 +33,10 @@ public sealed partial class HomePage : Page
             StartController();
     }
 
-    public async Task<bool> SaveModsAsync() => _controller is not null && await _controller.SaveAsync();
-    public void DiscardChanges() => _controller?.Discard();
+    private async Task<bool> SaveModsAsync() => _controller is not null && await _controller.SaveAsync();
     private void HomePage_Loaded(object sender, RoutedEventArgs e) => StartController();
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
-        StopTabAnimation();
-        _previousModTabIndex = -1;
         if (!_subscriptionsActive)
             return;
         _controller!.Changed -= Controller_Changed;
@@ -109,7 +97,9 @@ public sealed partial class HomePage : Page
     {
         bool idle = _controller is { IsBusy: false };
         bool hasGame = _controller?.HasGame == true;
-        SaveButton.IsEnabled = HasUnsavedChanges && idle && hasGame;
+        PendingActions.Visibility = HasUnsavedChanges ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.IsEnabled = DiscardButton.IsEnabled = idle && hasGame;
+        InstalledModsList.IsEnabled = idle && hasGame && _controller?.LoadError is null;
         InstallModButton.IsEnabled = idle && hasGame;
         LaunchButton.IsEnabled = idle && hasGame;
         FolderButton.IsEnabled = hasGame;
@@ -119,16 +109,12 @@ public sealed partial class HomePage : Page
         ProfileActionsButton.IsEnabled = idle;
         DeleteProfileButton.IsEnabled = idle && hasGame && (_controller?.Profiles.Count ?? 0) > 1;
     }
-    public void ApplyFilter()
+    private void ApplyFilter()
     {
         if (NoModsText is null)
             return;
-        string search = ModSearchBox?.Text.Trim() ?? string.Empty;
-        int filter = ModFilterComboBox?.SelectedIndex ?? 0;
-        IEnumerable<ModItem> items = Mods;
-        if (search.Length > 0)
-            items = items.Where(mod => mod.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || mod.EntryPointPath.Contains(search, StringComparison.OrdinalIgnoreCase));
-        items = filter switch
+        var items = Mods.Matching(ModSearchBox?.Text, mod => mod.Name, mod => mod.EntryPointPath);
+        items = ModFilterComboBox?.SelectedIndex switch
         {
             1 => items.Where(mod => mod.IsEnabled),
             2 => items.Where(mod => !mod.IsEnabled),
@@ -139,8 +125,26 @@ public sealed partial class HomePage : Page
         BulkTools.IsEnabled = canEdit && FilteredMods.Count > 0;
         EnableAllShownItem.IsEnabled = canEdit && FilteredMods.Any(mod => !mod.IsEnabled);
         DisableAllShownItem.IsEnabled = canEdit && FilteredMods.Any(mod => mod.IsEnabled);
-        NoModsText.Text = _controller?.LoadError ?? (Mods.Count == 0 ? "No UE4SS mods installed. Use Add mod… to create or install one, or drop a ZIP or mod folder here." : "No mods match. Clear search or choose All mods.");
-        NoModsText.Visibility = _controller?.LoadError is not null || FilteredMods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        string? error = _controller?.LoadError;
+        bool hasGame = _controller?.HasGame == true;
+        (EmptyHeading.Text, NoModsText.Text) = (error, hasGame, Mods.Count) switch
+        {
+            ({ } message, _, _) => ("Can’t load your mods", message),
+            (_, false, _) => ("Choose your game folder", "Go to Settings to locate Neodash and set up UE4SS."),
+            (_, _, 0) => ("Add your first UE4SS mod", "Drop a ZIP or mod folder here, use Add mod, or browse the mod library."),
+            _ => ("No matching mods", "Clear the search or choose All mods.")
+        };
+        EmptyState.Visibility = error is not null || FilteredMods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int changed = Mods.Count(item => item.IsEnabled != item.Model.OriginalIsEnabled);
+        string shown = FilteredMods.Count == Mods.Count ? "" : $"   ·   {FilteredMods.Count} shown";
+        ModSummary.Text = !hasGame || error is not null ? "UE4SS mods unavailable"
+            : $"UE4SS   ·   {Mods.Count(item => item.IsEnabled)} of {Mods.Count} enabled{shown}";
+        FooterWarning.Text = changed switch
+        {
+            0 => "Close Neodash before changing mods.",
+            1 => "1 unsaved change",
+            _ => $"{changed} unsaved changes"
+        };
     }
 
     private void RefreshProfileList()
@@ -159,44 +163,7 @@ public sealed partial class HomePage : Page
         finally { _isUpdatingProfiles = false; }
     }
 
-    private void ModTabContent_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not UIElement content || ModTypeTabs.SelectedItem is not TabViewItem tab || !ReferenceEquals(tab.Content, content))
-            return;
-        int index = ModTypeTabs.SelectedIndex;
-        int previous = _previousModTabIndex;
-        _previousModTabIndex = index;
-        StopTabAnimation();
-        if (previous < 0 || previous == index || !_uiSettings.AnimationsEnabled)
-            return;
-        ElementCompositionPreview.SetIsTranslationEnabled(content, true);
-        var visual = ElementCompositionPreview.GetElementVisual(content);
-        visual.Properties.InsertVector3(TranslationProperty, Vector3.Zero);
-        visual.Opacity = 1;
-        _animatedTabVisual = visual;
-        using var easing = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1), new Vector2(0.3f, 1));
-        using var slide = visual.Compositor.CreateVector3KeyFrameAnimation();
-        slide.InsertKeyFrame(0, new Vector3(index > previous ? 16 : -16, 0, 0));
-        slide.InsertKeyFrame(1, Vector3.Zero, easing);
-        slide.Duration = TimeSpan.FromMilliseconds(200);
-        using var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(0, 0.65f);
-        fade.InsertKeyFrame(1, 1, easing);
-        fade.Duration = TimeSpan.FromMilliseconds(140);
-        visual.StartAnimation(TranslationProperty, slide);
-        visual.StartAnimation(nameof(Visual.Opacity), fade);
-    }
-
-    private void StopTabAnimation()
-    {
-        if (_animatedTabVisual is not { } visual)
-            return;
-        visual.StopAnimation(TranslationProperty);
-        visual.StopAnimation(nameof(Visual.Opacity));
-        visual.Properties.InsertVector3(TranslationProperty, Vector3.Zero);
-        visual.Opacity = 1;
-        _animatedTabVisual = null;
-    }
+    private void DiscardButton_Click(object sender, RoutedEventArgs e) => _controller?.Discard();
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e) => await SaveModsAsync();
     private async void LaunchButton_Click(object sender, RoutedEventArgs e)
@@ -300,7 +267,7 @@ public sealed partial class HomePage : Page
     private static string? ModNameFrom(object sender) => (sender as MenuFlyoutItem)?.Tag as string;
     private async void OpenModFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (ModNameFrom(sender)is { } name && _controller is not null)
+        if (ModNameFrom(sender) is { } name && _controller is not null)
             await _controller.OpenModFolderAsync(name);
     }
 
@@ -311,19 +278,19 @@ public sealed partial class HomePage : Page
 
     private async void UninstallMod_Click(object sender, RoutedEventArgs e)
     {
-        if (ModNameFrom(sender)is { } name && _controller is not null)
+        if (ModNameFrom(sender) is { } name && _controller is not null)
             await _controller.UninstallAsync(name);
     }
 
     private async void RepairMod_Click(object sender, RoutedEventArgs e)
     {
-        if (ModNameFrom(sender)is { } name && _controller is not null)
+        if (ModNameFrom(sender) is { } name && _controller is not null)
             await _controller.RepairAsync(name);
     }
 
     private async void RestoreMod_Click(object sender, RoutedEventArgs e)
     {
-        if (ModNameFrom(sender)is { } name && _controller is not null)
+        if (ModNameFrom(sender) is { } name && _controller is not null)
             await _controller.RestoreAsync(name);
     }
 
@@ -365,20 +332,20 @@ public sealed partial class HomePage : Page
 
     private async void EditConfiguration_Click(object sender, RoutedEventArgs e)
     {
-        if (ModNameFrom(sender)is { } name && _controller is not null)
+        if (ModNameFrom(sender) is { } name && _controller is not null)
             await _controller.EditConfigurationAsync(name);
     }
 
     private async void EnableAllShown_Click(object sender, RoutedEventArgs e)
     {
         if (_controller is not null)
-            await _controller.ApplyAllAsync(FilteredMods.Select(mod => mod.Model), true);
+            await _controller.StageAllAsync(FilteredMods.Select(mod => mod.Model), true);
     }
 
     private async void DisableAllShown_Click(object sender, RoutedEventArgs e)
     {
         if (_controller is not null)
-            await _controller.ApplyAllAsync(FilteredMods.Select(mod => mod.Model), false);
+            await _controller.StageAllAsync(FilteredMods.Select(mod => mod.Model), false);
     }
 
     private void ModSearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();

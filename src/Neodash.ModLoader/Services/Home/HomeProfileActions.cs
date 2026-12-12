@@ -1,9 +1,8 @@
-using Microsoft.UI.Xaml.Controls;
 using Neodash_Mod_Loader.Models;
 
 namespace Neodash_Mod_Loader.Services;
 
-public sealed class HomeProfileActions(IProfileService profiles, INavigationGuard navigation, IDesktopDialogs dialogs, IDesktopFiles files, IUserNotifications notifications)
+public sealed class HomeProfileActions(IProfileService profiles, INavigationGuard navigation, IUserDialogs dialogs, IModPrompts prompts, IDesktopFiles files, IUserNotifications notifications)
 {
     public IReadOnlyList<ModProfile> Profiles => profiles.Profiles;
     public ModProfile ActiveProfile => profiles.ActiveProfile;
@@ -21,7 +20,7 @@ public sealed class HomeProfileActions(IProfileService profiles, INavigationGuar
     {
         if (!await ResolveUnsavedChangesAsync())
             return false;
-        string? name = await PromptAsync("New Profile", "Create", "", null, "The new profile starts with the mods enabled right now.");
+        string? name = await prompts.ProfileNameAsync();
         if (name is null)
             return false;
         try
@@ -41,7 +40,7 @@ public sealed class HomeProfileActions(IProfileService profiles, INavigationGuar
         if (!await ResolveUnsavedChangesAsync())
             return false;
         ModProfile profile = profiles.ActiveProfile;
-        string? name = await PromptAsync("Rename Profile", "Rename", profile.Name, profile, null);
+        string? name = await prompts.ProfileNameAsync(profile);
         if (name is null)
             return false;
         try
@@ -157,41 +156,5 @@ public sealed class HomeProfileActions(IProfileService profiles, INavigationGuar
             message += "\n\n" + string.Join("\n", result.Errors.Select(error => "• " + error));
         await dialogs.ShowMessageAsync(result.Title ?? "Couldn't switch profiles", message);
         return false;
-    }
-
-    private async Task<string?> PromptAsync(string title, string primary, string initial, ModProfile? renaming, string? description)
-    {
-        var name = new TextBox
-        {
-            Text = initial,
-            PlaceholderText = "Profile name",
-            MaxLength = profiles.MaxNameLength
-        };
-        var content = new StackPanel
-        {
-            Spacing = 12
-        };
-        if (description is not null)
-            content.Children.Add(new TextBlock { Text = description, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
-        content.Children.Add(name);
-        var dialog = new ContentDialog
-        {
-            Title = title,
-            Content = content,
-            PrimaryButtonText = primary,
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary
-        };
-        void Validate()
-        {
-            string? error = profiles.ValidateName(name.Text, renaming);
-            dialog.IsPrimaryButtonEnabled = error is null;
-            name.Description = string.IsNullOrWhiteSpace(name.Text) ? null : error;
-        }
-
-        name.TextChanged += (_, _) => Validate();
-        dialog.Opened += (_, _) => name.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
-        Validate();
-        return await dialogs.ShowDialogAsync(dialog) == ContentDialogResult.Primary ? name.Text.Trim() : null;
     }
 }

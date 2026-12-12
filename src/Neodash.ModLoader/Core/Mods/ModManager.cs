@@ -78,7 +78,7 @@ namespace Neodash_Mod_Loader
             {
                 // Lua mods without an enabled.txt still need a mods.txt entry to load. Done before the move because
                 // UE4SS skips entries whose folder isn't in Mods, so a failed move leaves nothing inconsistent.
-                EnableInModsTxt(win64Path, [modName]);
+                EnableInModsTxt(win64Path, new[] { modName });
             }
 
             Directory.CreateDirectory(Path.Combine(win64Path, enabled ? ModsFolderName : DisabledModsFolderName));
@@ -86,47 +86,23 @@ namespace Neodash_Mod_Loader
         }
 
         /// <summary>
-        /// Enables exactly the given mods and disables every other installed mod. If any move fails, the moves already
-        /// made are undone so mods aren't left half-switched. Returns one message per mod that failed.
+        /// Applies a folder selection without changing the saved profile. Returns any operation and rollback errors.
         /// </summary>
         public static List<string> ApplyEnabledMods(string win64Path, IEnumerable<string> enabledMods)
         {
-            var wanted = new HashSet<string>(enabledMods, StringComparer.OrdinalIgnoreCase);
-            List<(string Name, bool Enabled)> moved = [];
-            List<string> errors = [];
-
-            foreach (var mod in GetMods(win64Path))
+            try
             {
-                bool enable = wanted.Contains(mod.Name);
-                if (enable == mod.IsEnabled) continue;
-
-                try
-                {
-                    SetModEnabled(win64Path, mod.Name, enable);
-                    moved.Add((mod.Name, enable));
-                }
-                catch (Exception ex)
-                {
-                    errors.Add($"{mod.Name}: {ex.Message}");
-                }
+                ModStateTransactions.ApplySelection(win64Path, enabledMods);
+                return [];
             }
-
-            if (errors.Count > 0)
+            catch (AggregateException ex)
             {
-                foreach (var mod in moved)
-                {
-                    try
-                    {
-                        SetModEnabled(win64Path, mod.Name, !mod.Enabled);
-                    }
-                    catch (Exception ex)
-                    {
-                        errors.Add($"{mod.Name} (couldn't be moved back): {ex.Message}");
-                    }
-                }
+                return ex.Flatten().InnerExceptions.Select(error => error.Message).ToList();
             }
-
-            return errors;
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            {
+                return [ex.Message];
+            }
         }
 
         /// <summary>

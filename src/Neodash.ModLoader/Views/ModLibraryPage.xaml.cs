@@ -2,8 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Neodash_Mod_Loader.Models;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
+using Neodash_Mod_Loader.Ui;
 using Neodash_Mod_Loader.Services;
 
 namespace Neodash_Mod_Loader.Views;
@@ -13,8 +12,10 @@ public sealed partial class ModLibraryPage : Page
     public ObservableCollection<ModLibraryItemViewModel> Mods { get; } = [];
 
     private ModLibraryResponse? _catalog;
+    private readonly List<ModLibraryItemViewModel> _items = [];
     private bool _busy;
     private bool _loading;
+    private CancellationTokenSource? _refresh;
     private bool _active;
     private ModLibraryController? _controller;
     private ModLibraryController Controller => _controller ?? throw new InvalidOperationException("The mod library has not been activated.");
@@ -29,6 +30,7 @@ public sealed partial class ModLibraryPage : Page
                 return;
             Controller.Changed -= OperationsChanged;
             _active = false;
+            _refresh?.Cancel();
         };
     }
 
@@ -50,13 +52,14 @@ public sealed partial class ModLibraryPage : Page
 
     private void OperationsChanged(object? sender, EventArgs args) => DispatcherQueue.TryEnqueue(() =>
     {
-        if (_active)
-            ApplyFilter();
+        if (_active && !_loading)
+            RefreshItems();
     });
     private async Task LoadLibraryAsync()
     {
-        if (_loading)
-            return;
+        _refresh?.Cancel();
+        using var request = new CancellationTokenSource();
+        _refresh = request;
         _loading = true;
         RefreshButton.IsEnabled = false;
         ModsListView.IsEnabled = false;
@@ -67,11 +70,12 @@ public sealed partial class ModLibraryPage : Page
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            _catalog = await Controller.LoadAsync();
-            LibraryTitle.Text = _catalog.Name ?? "Mod Library";
-            LibrarySubtitle.Text = _catalog.Subtitle ?? "Browse and install mods";
-            ApplyFilter();
+            var catalog = await Controller.LoadAsync(request.Token);
+            if (request.IsCancellationRequested) return;
+            _catalog = catalog;
+            RefreshItems();
         }
+        catch (Exception) when (request.IsCancellationRequested) { }
         catch (Exception ex)
         {
             ErrorText.Text = "Couldn't refresh the library: " + ex.Message + " Use Refresh to try again.";
@@ -82,54 +86,51 @@ public sealed partial class ModLibraryPage : Page
         }
         finally
         {
-            _loading = false;
-            RefreshButton.IsEnabled = true;
-            ModsListView.IsEnabled = true;
-            LoadingRing.IsActive = false;
-            LoadingRing.Visibility = Visibility.Collapsed;
-            ApplyFilter();
+            if (_refresh == request)
+            {
+                _refresh = null;
+                _loading = false;
+                RefreshButton.IsEnabled = true;
+                ModsListView.IsEnabled = true;
+                LoadingRing.IsActive = false;
+                LoadingRing.Visibility = Visibility.Collapsed;
+                ApplyFilter();
+            }
         }
     }
 
-    private ModLibraryItemViewModel CreateModViewModel(ModLibraryItem mod)
+    private void RefreshItems()
     {
-        var state = Controller.GetState(mod);
-        return new ModLibraryItemViewModel
+        _items.Clear();
+        foreach (var mod in _catalog?.Mods ?? [])
+            _items.Add(new(mod, Controller.GetState(mod)));
+        if (_catalog is not null)
         {
-            Mod = mod,
-            IsInstalled = state.IsInstalled,
-            HasUpdate = state.HasUpdate,
-            InstalledText = state.Status,
-            ButtonText = state.ButtonText,
-            RepairVisibility = state.ShowRepair ? Visibility.Visible : Visibility.Collapsed,
-            ActionsVisibility = state.HasMenuActions ? Visibility.Visible : Visibility.Collapsed,
-            CanRepair = state.CanRepair,
-            IsButtonEnabled = state.CanInstall
-        };
+            string total = _items.Count == 1 ? "1 mod" : $"{_items.Count} mods";
+            string listing = _catalog.IsCached ? $"Cached catalog   ·   {total}" : $"{total} in the catalog";
+            LibrarySubtitle.Text = $"{listing}   ·   {_items.Count(item => item.IsInstalled)} installed";
+        }
+        ApplyFilter();
     }
 
     private void ApplyFilter()
     {
-        if (_catalog is null)
-            return;
-        Mods.Clear();
-        string search = SearchBox.Text.Trim();
-        int filter = LibraryFilter.SelectedIndex;
-        foreach (var mod in _catalog.Mods ?? [])
-        {
-            var item = CreateModViewModel(mod);
-            if (search.Length > 0 && !mod.Name.Contains(search, StringComparison.OrdinalIgnoreCase) && !mod.DeveloperName.Contains(search, StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (filter == 1 && !item.IsInstalled || filter == 2 && !item.HasUpdate)
-                continue;
-            Mods.Add(item);
-        }
-
-        ModsListView.ItemsSource = Mods;
-        EmptyLibraryText.Text = (_catalog.Mods?.Count ?? 0) == 0 ? "The library has no mods yet. Use Refresh to check again." : "No mods match. Clear search or choose All mods.";
+        if (_catalog is null) return;
+        var matches = _items.Matching(SearchBox.Text, item => item.Name, item => item.DeveloperName)
+            .Where(item => LibraryFilter.SelectedIndex switch
+            {
+                1 => item.IsInstalled,
+                2 => item.HasUpdate,
+                _ => true
+            });
+        ObservableCollectionSync.Update(Mods, matches);
+        EmptyLibraryText.Text = _items.Count == 0 ? "The library is empty. Choose Refresh to check again."
+            : LibraryFilter.SelectedIndex == 2 && string.IsNullOrWhiteSpace(SearchBox.Text)
+                ? "No mod updates are available." : "No results. Clear the search or choose All mods.";
         EmptyLibraryText.Visibility = !_loading && Mods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        UpdateAllButton.IsEnabled = !_busy && !_loading && !Controller.IsBusy
-            && (_catalog.Mods ?? []).Any(mod => Controller.GetState(mod).HasUpdate);
+        int updates = _items.Count(item => item.HasUpdate);
+        UpdateAllButton.Content = updates > 0 ? $"Update all ({updates})" : "Update all";
+        UpdateAllButton.IsEnabled = !_busy && !_loading && !Controller.IsBusy && updates > 0;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
@@ -140,7 +141,7 @@ public sealed partial class ModLibraryPage : Page
             await LoadLibraryAsync();
     }
 
-    private async Task InstallAsync(ModLibraryItem mod)
+    private async Task RunActionAsync(Func<Task> action)
     {
         if (_busy || _loading || Controller.IsBusy)
             return;
@@ -148,20 +149,20 @@ public sealed partial class ModLibraryPage : Page
         LibraryControls.IsEnabled = false;
         try
         {
-            await Controller.InstallAsync(mod);
+            await action();
         }
         finally
         {
             _busy = false;
             LibraryControls.IsEnabled = true;
-            ApplyFilter();
+            if (_active) RefreshItems();
         }
     }
 
     private async void InstallButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: ModLibraryItemViewModel item })
-            await InstallAsync(item.Mod);
+            await RunActionAsync(() => Controller.InstallAsync(item.Mod));
     }
 
     private async void OpenModFolder_Click(object sender, RoutedEventArgs e)
@@ -173,37 +174,10 @@ public sealed partial class ModLibraryPage : Page
 
     private async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _loading || Controller.IsBusy || sender is not FrameworkElement { Tag: ModLibraryItemViewModel item })
-            return;
-        _busy = true;
-        LibraryControls.IsEnabled = false;
-        try
-        {
-            await Controller.UninstallAsync(item.Mod);
-        }
-        finally
-        {
-            _busy = false;
-            LibraryControls.IsEnabled = true;
-            ApplyFilter();
-        }
+        if (sender is FrameworkElement { Tag: ModLibraryItemViewModel item })
+            await RunActionAsync(() => Controller.UninstallAsync(item.Mod));
     }
 
-    private async void UpdateAllButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_busy || _loading || Controller.IsBusy)
-            return;
-        _busy = true;
-        LibraryControls.IsEnabled = false;
-        try
-        {
-            await Controller.UpdateAllAsync(_catalog?.Mods ?? []);
-        }
-        finally
-        {
-            _busy = false;
-            LibraryControls.IsEnabled = true;
-            ApplyFilter();
-        }
-    }
+    private async void UpdateAllButton_Click(object sender, RoutedEventArgs e) =>
+        await RunActionAsync(() => Controller.UpdateAllAsync(_catalog?.Mods ?? []));
 }

@@ -5,19 +5,16 @@ namespace Neodash_Mod_Loader.Services;
 
 public static class CoreServiceRegistration
 {
-    public static IServiceCollection AddModLoaderCore(this IServiceCollection services)
-    {
-        services.AddSingleton<IAppDiagnostics, AppDiagnostics>();
-        services.AddSingleton<IGameService, GameService>();
-        services.AddSingleton<ISettingsService, SettingsService>();
-        services.AddSingleton<IModWorkspace, ModWorkspace>();
-        services.AddSingleton<ICodeEditor, VisualStudioCode>();
-        services.AddSingleton<IProfileService, ProfileService>();
-        services.AddSingleton<IModCatalog, ModCatalog>();
-        services.AddSingleton<IRuntimeService, RuntimeService>();
-        services.AddSingleton<IConfigurationService, ConfigurationService>();
-        services.AddSingleton<IApplicationUpdates, ApplicationUpdates>();
-        services.AddSingleton<StartupCoordinator>();
-        return services;
-    }
+    public static IServiceCollection AddModLoaderCore(this IServiceCollection services) => services
+        .AddSingleton<IAppDiagnostics, AppDiagnostics>()
+        .AddSingleton<IGameService, GameService>()
+        .AddSingleton<ISettingsService, SettingsService>()
+        .AddSingleton<IModWorkspace, ModWorkspace>()
+        .AddSingleton<ICodeEditor, VisualStudioCode>()
+        .AddSingleton<IProfileService, ProfileService>()
+        .AddSingleton<IModCatalog, ModCatalog>()
+        .AddSingleton<IRuntimeService, RuntimeService>()
+        .AddSingleton<IConfigurationService, ConfigurationService>()
+        .AddSingleton<IApplicationUpdates, ApplicationUpdates>()
+        .AddSingleton<StartupCoordinator>();
 }

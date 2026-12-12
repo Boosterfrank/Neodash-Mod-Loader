@@ -44,6 +44,8 @@ public sealed class UiOperations(IWindowContext window, IUiDispatcher dispatcher
             if (dialog.Content is ScrollViewer scroller)
                 scroller.MaxHeight = Math.Max(80, root.Size.Height - 200);
         }
+        // WinUI requires the existing content to leave its parent before the scroller can own it.
+        dialog.Content = null;
         dialog.Content = new ScrollViewer
         {
             Content = content,

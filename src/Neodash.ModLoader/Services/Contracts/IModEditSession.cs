@@ -9,6 +9,7 @@ public interface IModEditSession
 
     event EventHandler? Changed;
     void Reload();
+    void StageEnabled(IEnumerable<EditableMod> mods, bool enabled);
     void Discard();
     Task<bool> SaveAsync();
 }

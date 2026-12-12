@@ -1,14 +1,39 @@
 namespace Neodash_Mod_Loader;
 
-/// <summary>Changes installed mod states and persists the active profile as one recoverable operation.</summary>
+/// <summary>Moves mod folders, updates mods.txt and commits profile changes as one recoverable operation.</summary>
 public static class ModStateTransactions
 {
     public static void ApplyChanges(string gameRoot, IReadOnlyDictionary<string, bool> changes)
     {
         ProfileManager.EnsureWritable();
         ProfileManager.EnsureProfileGamePath(ProfileManager.ActiveProfile, gameRoot);
-        GameRuntime.EnsureGameClosed(gameRoot);
-        var installed = ModManager.GetMods(gameRoot).ToDictionary(mod => mod.Name, mod => mod.IsEnabled, StringComparer.OrdinalIgnoreCase);
+        Apply(gameRoot, ReadSelection(gameRoot), changes, () => ProfileManager.SyncActiveProfile(gameRoot));
+    }
+
+    internal static void ApplySelection(string gameRoot, IEnumerable<string> enabledMods,
+        IReadOnlyList<string>? expectedEnabled = null, Action? commit = null)
+    {
+        var installed = ReadSelection(gameRoot);
+        if (expectedEnabled is not null && !expectedEnabled.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            .SetEquals(installed.Where(mod => mod.Value).Select(mod => mod.Key)))
+            throw new InvalidOperationException("The enabled mods changed. Review My mods and switch profiles again.");
+
+        var wanted = enabledMods.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changes = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, enabled) in installed)
+        {
+            bool desired = wanted.Contains(name);
+            if (enabled != desired) changes.Add(name, desired);
+        }
+        Apply(gameRoot, installed, changes, commit);
+    }
+
+    private static Dictionary<string, bool> ReadSelection(string gameRoot) =>
+        ModManager.GetMods(gameRoot).ToDictionary(mod => mod.Name, mod => mod.IsEnabled, StringComparer.OrdinalIgnoreCase);
+
+    private static void Apply(string gameRoot, Dictionary<string, bool> installed,
+        IReadOnlyDictionary<string, bool> changes, Action? commit)
+    {
         foreach (string name in changes.Keys)
         {
             if (!installed.ContainsKey(name)) throw new DirectoryNotFoundException("The mod folder no longer exists: " + name);
@@ -18,6 +43,7 @@ public static class ModStateTransactions
         string modsTxt = SafePaths.Child(gameRoot, Path.Combine(ModManager.ModsFolderName, "mods.txt"));
         byte[]? originalModsTxt = File.Exists(modsTxt) ? File.ReadAllBytes(modsTxt) : null;
         List<string> moved = [];
+        GameRuntime.EnsureGameClosed(gameRoot);
         try
         {
             foreach (var (name, enabled) in changes)
@@ -26,7 +52,7 @@ public static class ModStateTransactions
                 ModManager.SetModEnabled(gameRoot, name, enabled);
                 moved.Add(name);
             }
-            ProfileManager.SyncActiveProfile(gameRoot);
+            commit?.Invoke();
         }
         catch (Exception failure)
         {

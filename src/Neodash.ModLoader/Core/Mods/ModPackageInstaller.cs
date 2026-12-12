@@ -810,13 +810,13 @@ public static partial class ModPackageInstaller
         return result;
     }
 
-    internal static bool IsValidFolderName(string name)
+    internal static bool IsValidFolderName(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || Path.IsPathRooted(name) ||
+        if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name is "." or ".." || Path.IsPathRooted(name) ||
             name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains(Path.DirectorySeparatorChar) ||
             name.Contains(Path.AltDirectorySeparatorChar) || name.Contains(':') || ReservedFolders.Contains(name) ||
             name.Equals("mods.txt", StringComparison.OrdinalIgnoreCase) ||
-            name.EndsWith(' ') || name.EndsWith('.'))
+            name.EndsWith('.'))
         {
             return false;
         }

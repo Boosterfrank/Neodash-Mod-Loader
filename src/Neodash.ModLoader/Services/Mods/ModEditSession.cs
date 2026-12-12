@@ -12,6 +12,10 @@ public sealed partial class ModEditSession(IModWorkspace workspace, IGameService
     public event EventHandler? Changed;
     public void Reload()
     {
+        // A queued workspace notification can arrive after the player has started a new draft.
+        if (HasUnsavedChanges)
+            return;
+
         Clear();
         try
         {
@@ -33,11 +37,25 @@ public sealed partial class ModEditSession(IModWorkspace workspace, IGameService
         }
     }
 
-    public void Discard()
+    public void StageEnabled(IEnumerable<EditableMod> mods, bool enabled) => SetSelection(mods.ToArray(), enabled);
+
+    public void Discard() => SetSelection(_mods, null);
+
+    private bool _changingSelection;
+
+    private void SetSelection(IEnumerable<EditableMod> mods, bool? enabled)
     {
-        foreach (var mod in _mods)
-            mod.IsEnabled = mod.OriginalIsEnabled;
-        Changed?.Invoke(this, EventArgs.Empty);
+        _changingSelection = true;
+        try
+        {
+            foreach (var mod in mods)
+                mod.IsEnabled = enabled ?? mod.OriginalIsEnabled;
+        }
+        finally
+        {
+            _changingSelection = false;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public async Task<bool> SaveAsync()
@@ -100,7 +118,12 @@ public sealed partial class ModEditSession(IModWorkspace workspace, IGameService
         return true;
     }
 
-    private void Mod_PropertyChanged(object? sender, PropertyChangedEventArgs e) => Changed?.Invoke(this, EventArgs.Empty);
+    private void Mod_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_changingSelection)
+            Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     private void Clear()
     {
         foreach (var mod in _mods)

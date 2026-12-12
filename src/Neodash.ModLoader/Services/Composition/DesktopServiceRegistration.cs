@@ -7,35 +7,45 @@ public static class DesktopServiceRegistration
 {
     public static ServiceProvider BuildServices()
     {
-        var services = new ServiceCollection();
-        services.AddModLoaderCore();
-        services.AddScoped<IWindowContext, WindowContext>();
-        services.AddScoped<IUiDispatcher, WindowDispatcher>();
-        services.AddScoped<IInstallerLauncher>(provider => provider.GetRequiredService<IWindowContext>());
-        services.AddScoped<IUserNotifications, UserNotifications>();
-        services.AddScoped<IDesktopDialogs, UiOperations>();
-        services.AddScoped<IUserDialogs>(provider => provider.GetRequiredService<IDesktopDialogs>());
-        services.AddScoped<IDesktopFiles, UiFiles>();
-        services.AddScoped<IDesktopClipboard, UiClipboard>();
-        services.AddScoped<IConfigurationEditor, UiConfigurationEditor>();
-        services.AddScoped<IModEditSession, ModEditSession>();
-        services.AddScoped<INavigationGuard, NavigationGuard>();
-        services.AddScoped<IPageActivation, PageActivation>();
-        services.AddScoped<IAppNavigator, AppNavigator>();
-        services.AddScoped<AppUpdateCoordinator>();
-        services.AddScoped<StartupWindowReveal>();
-        services.AddScoped<GameFolderPicker>();
-        services.AddScoped<PreferencesController>();
-        services.AddScoped<RuntimeActions>();
-        services.AddScoped<DiagnosticActions>();
-        services.AddScoped<SettingsPageController>();
-        services.AddScoped<OnboardingController>();
-        services.AddScoped<ModLibraryController>();
-        services.AddScoped<HomeProfileActions>();
-        services.AddScoped<HomeModActions>();
-        services.AddScoped<HomePageController>();
-        services.AddScoped<ShellController>();
-        services.AddScoped<MainWindow>();
-        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+        return new ServiceCollection()
+            .AddModLoaderCore()
+            .AddWindowServices()
+            .AddPageControllers()
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
+
+    private static IServiceCollection AddWindowServices(this IServiceCollection services) => services
+        .AddScoped<IWindowContext, WindowContext>()
+        .AddScoped<IWindowTheme>(provider => provider.GetRequiredService<IWindowContext>())
+        .AddScoped<IUiDispatcher, WindowDispatcher>()
+        .AddScoped<IUpdateLauncher, PortableUpdateLauncher>()
+        .AddScoped<IUserNotifications, UserNotifications>()
+        .AddScoped<IDesktopDialogs, UiOperations>()
+        .AddScoped<IUserDialogs>(provider => provider.GetRequiredService<IDesktopDialogs>())
+        .AddScoped<IDesktopFiles, UiFiles>()
+        .AddScoped<IDesktopClipboard, UiClipboard>()
+        .AddScoped<IConfigurationEditor, UiConfigurationEditor>()
+        .AddScoped<IModPrompts, UiModPrompts>()
+        .AddScoped<IModEditSession, ModEditSession>()
+        .AddScoped<INavigationGuard, NavigationGuard>()
+        .AddScoped<IPageActivation, PageActivation>()
+        .AddScoped<IFrameNavigator, AppNavigator>()
+        .AddScoped<IFrameRoute>(provider => provider.GetRequiredService<IFrameNavigator>())
+        .AddScoped<IAppNavigator>(provider => provider.GetRequiredService<ShellController>())
+        .AddScoped<AppUpdateCoordinator>()
+        .AddScoped<StartupWindowReveal>()
+        .AddScoped<MainWindow>();
+
+    private static IServiceCollection AddPageControllers(this IServiceCollection services) => services
+        .AddScoped<GameFolderPicker>()
+        .AddScoped<PreferencesController>()
+        .AddScoped<RuntimeActions>()
+        .AddScoped<DiagnosticActions>()
+        .AddScoped<SettingsPageController>()
+        .AddScoped<OnboardingController>()
+        .AddScoped<ModLibraryController>()
+        .AddScoped<HomeProfileActions>()
+        .AddScoped<HomeModActions>()
+        .AddScoped<HomePageController>()
+        .AddScoped<ShellController>();
 }

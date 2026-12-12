@@ -1,0 +1,129 @@
+# Release checks adapted from Molly (MIT, see src/Neodash.ModLoader/Core/Updates/Molly-LICENSE.txt).
+name: Portable release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable version to build without publishing, such as v2.0.0
+        required: true
+        default: v2.0.0
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+      commit: ${{ steps.package.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Verify the portable build
+        shell: pwsh
+        run: ./eng/Verify.ps1
+      - name: Check version, commit and SHA-256
+        id: package
+        shell: pwsh
+        run: ./eng/PrepareRelease.ps1 -Tag $env:RELEASE_TAG
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Neodash-Mod-Loader-${{ env.RELEASE_TAG }}-win-x64
+          path: artifacts/release/Neodash-Mod-Loader-win-x64.exe
+          compression-level: 0
+          if-no-files-found: error
+      - name: Verify the one-time handoff for 1.4.1
+        if: env.RELEASE_TAG == 'v2.0.0'
+        shell: pwsh
+        run: ./eng/migration/Build-Bridge.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.RELEASE_TAG == 'v2.0.0'
+        with:
+          name: migration-for-1.4.1
+          path: |
+            artifacts/migration/ModLoaderSetup.exe
+            artifacts/migration/ver.txt
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.repository == 'Boosterfrank/Neodash-Mod-Loader'
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: neodash-release-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Neodash-Mod-Loader-${{ env.RELEASE_TAG }}-win-x64
+      - name: Verify the artifact and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = $env:GITHUB_REPOSITORY
+          $tag = $env:RELEASE_TAG
+          $package = Get-Item -LiteralPath 'Neodash-Mod-Loader-win-x64.exe'
+          $sha256 = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha256 -cne $env:EXPECTED_SHA256) { throw 'The release executable changed after the build.' }
+
+          $latest = Invoke-WebRequest -Uri "${env:GITHUB_API_URL}/repos/$repo/releases/latest" -SkipHttpErrorCheck -Headers @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          if ($latest.StatusCode -eq 200) {
+            $latestTag = ($latest.Content | ConvertFrom-Json).tag_name
+            if ($latestTag -cnotmatch '^v\d+\.\d+\.\d+$' -or
+                [version]$latestTag.Substring(1) -ge [version]$tag.Substring(1)) {
+              throw 'The release tag must be newer than the existing latest stable version.'
+            }
+          } elseif ($latest.StatusCode -ne 404) {
+            throw "Could not verify the latest release (HTTP $($latest.StatusCode))."
+          }
+
+          $target = gh api "repos/$repo/commits/$tag" --jq .sha
+          if ($LASTEXITCODE -ne 0 -or $target -cne $env:BUILD_COMMIT) { throw 'The tag no longer identifies the built commit.' }
+
+          gh release create $tag $package.FullName --repo $repo --verify-tag --draft --generate-notes --title "Neodash Mod Loader $tag"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $draftJson = gh release view $tag --repo $repo --json databaseId,isDraft,isPrerelease,tagName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $draft = $draftJson | ConvertFrom-Json
+          if (-not $draft.isDraft -or $draft.isPrerelease -or $draft.tagName -cne $tag) {
+            throw 'The expected stable release draft is unavailable.'
+          }
+
+          $assetsJson = gh api "repos/$repo/releases/$($draft.databaseId)/assets"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $assets = @($assetsJson | ConvertFrom-Json | Where-Object name -CEQ $package.Name)
+          if ($assets.Count -ne 1 -or $assets[0].state -cne 'uploaded' -or
+              $assets[0].digest -cne "sha256:$sha256" -or $assets[0].size -ne $package.Length) {
+            throw 'GitHub did not report the expected executable digest and size. The release remains a draft.'
+          }
+
+          gh release edit $tag --repo $repo --verify-tag --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $published = gh api "repos/$repo/releases/latest" --jq .tag_name
+          if ($LASTEXITCODE -ne 0 -or $published -cne $tag) { throw 'The latest release does not match the published tag.' }

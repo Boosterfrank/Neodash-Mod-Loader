@@ -4,6 +4,9 @@ using System.Text.Json;
 namespace Neodash_Mod_Loader.Models;
 public class ModLibraryResponse
 {
+    [JsonIgnore]
+    public bool IsCached { get; internal set; }
+
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
@@ -32,7 +35,10 @@ public class ModLibraryResponse
             throw new JsonException("A mod library entry is missing its name, version, or download URL.");
         }
 
-        if (!identities.Add(mod.Id ?? mod.Name))
+        string identity = mod.Id ?? mod.Name;
+        if (string.IsNullOrWhiteSpace(identity) || identity.StartsWith(InstalledModRecord.LocalIdPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new JsonException("A mod library entry has a blank or reserved identity.");
+        if (!identities.Add(identity))
             throw new JsonException("The mod library contains duplicate mod identities.");
         mod.DeveloperName ??= string.Empty;
         mod.Subtitle ??= string.Empty;
@@ -49,7 +55,7 @@ public class ModLibraryResponse
             return;
         foreach (string folder in mod.FolderNames)
         {
-            if (string.IsNullOrWhiteSpace(folder) || folder is "." or ".." || folder.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || folder.Equals("Keybinds", StringComparison.OrdinalIgnoreCase) || folder.Equals("shared", StringComparison.OrdinalIgnoreCase))
+            if (!ModPackageInstaller.IsValidFolderName(folder))
                 throw new JsonException("The mod library contains an invalid mod folder name.");
             if (!folders.Add(folder))
                 throw new JsonException("The mod library assigns the same folder to more than one entry.");

@@ -10,11 +10,11 @@
     Background="Transparent">
 
     <ContentControl x:Name="LibraryControls" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-        <Grid x:Name="LibraryRoot" Padding="16,12,16,16" RowSpacing="12">
+        <Grid x:Name="LibraryRoot" Padding="{StaticResource WorkspacePadding}" RowSpacing="16">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup x:Name="LibraryToolbarLayout">
                     <VisualState x:Name="NarrowToolbar">
-                        <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryRoot}" MaxWidth="900" /></VisualState.StateTriggers>
+                        <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryRoot}" MaxWidth="760" /></VisualState.StateTriggers>
                         <VisualState.Setters>
                             <Setter Target="SearchTools.(Grid.Row)" Value="1" />
                             <Setter Target="SearchTools.(Grid.Column)" Value="0" />
@@ -23,7 +23,7 @@
                         </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="WideToolbar">
-                        <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryRoot}" MinWidth="900" /></VisualState.StateTriggers>
+                        <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryRoot}" MinWidth="760" /></VisualState.StateTriggers>
                     </VisualState>
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
@@ -36,23 +36,23 @@
             <StackPanel Spacing="4">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock x:Name="LibraryTitle" Text="Mod Library" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=LibraryTitle}" />
+                    <TextBlock Text="Mod library" Style="{StaticResource PageHeading}" />
                     <ProgressRing x:Name="LoadingRing" Grid.Column="1" IsActive="True" Width="24" Height="24" VerticalAlignment="Center" AutomationProperties.Name="Loading mod library" />
                 </Grid>
-                <TextBlock x:Name="LibrarySubtitle" Text="Loading mods..." FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=LibrarySubtitle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="LibrarySubtitle" Text="Loading UE4SS mods…" FontSize="13" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=LibrarySubtitle}" Foreground="{ThemeResource SecondaryTextBrush}" />
                 <TextBlock x:Name="ErrorText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
             </StackPanel>
 
             <Grid Grid.Row="1" ColumnSpacing="12">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button x:Name="RefreshButton" Content="Refresh" ToolTipService.ToolTip="Refresh (F5)" Click="RefreshButton_Click">
                         <Button.KeyboardAccelerators><KeyboardAccelerator Key="F5" /></Button.KeyboardAccelerators>
                     </Button>
-                    <Button x:Name="UpdateAllButton" Content="Update all" IsEnabled="False" Click="UpdateAllButton_Click" />
+                    <Button x:Name="UpdateAllButton" Content="Update all" Style="{StaticResource PrimaryAction}" IsEnabled="False" Click="UpdateAllButton_Click" />
                 </StackPanel>
-                <Grid x:Name="SearchTools" Grid.Column="1" ColumnSpacing="8">
+                <Grid x:Name="SearchTools" ColumnSpacing="8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="176" /></Grid.ColumnDefinitions>
                     <TextBox x:Name="SearchBox" AutomationProperties.Name="Search library mods or authors" PlaceholderText="Search mods or authors" TextChanged="SearchBox_TextChanged" />
                     <ComboBox x:Name="LibraryFilter" Grid.Column="1" AutomationProperties.Name="Filter library mods" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="LibraryFilter_SelectionChanged">
@@ -61,69 +61,63 @@
                 </Grid>
             </Grid>
 
-            <ListView x:Name="ModsListView" Grid.Row="2" Padding="0" Background="Transparent" AutomationProperties.Name="Mod library" SelectionMode="None">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="local:ModLibraryItemViewModel">
-                        <Grid x:Name="LibraryItemRow" Padding="12,8" MinHeight="72" ColumnSpacing="12" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                            <VisualStateManager.VisualStateGroups>
-                                <VisualStateGroup x:Name="LibraryItemLayout">
-                                    <VisualState x:Name="NarrowItem">
-                                        <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryItemRow}" MaxWidth="720" /></VisualState.StateTriggers>
-                                        <VisualState.Setters>
-                                            <Setter Target="ItemIdentity.(Grid.ColumnSpan)" Value="3" />
-                                            <Setter Target="ItemDescription.(Grid.Row)" Value="1" />
-                                            <Setter Target="ItemDescription.(Grid.Column)" Value="0" />
-                                            <Setter Target="ItemDescription.(Grid.ColumnSpan)" Value="2" />
-                                            <Setter Target="ItemDescription.Margin" Value="0,8,0,0" />
-                                            <Setter Target="ItemStatus.(Grid.Row)" Value="1" />
-                                            <Setter Target="ItemStatus.Margin" Value="0,8,0,0" />
-                                        </VisualState.Setters>
-                                    </VisualState>
-                                    <VisualState x:Name="WideItem">
-                                        <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryItemRow}" MinWidth="720" /></VisualState.StateTriggers>
-                                    </VisualState>
-                                </VisualStateGroup>
-                            </VisualStateManager.VisualStateGroups>
-                            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel x:Name="ItemIdentity" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Name}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="16" />
-                                <TextBlock Text="{x:Bind DeveloperName}" ToolTipService.ToolTip="{x:Bind DeveloperName}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <TextBlock x:Name="ItemDescription" Grid.Column="1" Text="{x:Bind Subtitle}" ToolTipService.ToolTip="{x:Bind Subtitle}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                            <StackPanel x:Name="ItemStatus" Grid.Column="2" VerticalAlignment="Center" Spacing="4" MaxWidth="160">
-                                <TextBlock Text="{x:Bind Version}" ToolTipService.ToolTip="{x:Bind Version}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{x:Bind InstalledText}" ToolTipService.ToolTip="{x:Bind InstalledText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
-                                <Button Content="{x:Bind ButtonText, Mode=OneWay}" IsEnabled="{x:Bind IsButtonEnabled, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ButtonText, Mode=OneWay}" AutomationProperties.HelpText="{x:Bind Name}" Style="{ThemeResource AccentButtonStyle}" Click="InstallButton_Click" Tag="{x:Bind}" MinWidth="96" MinHeight="32" />
-                                <Button MinWidth="40" MinHeight="32" Visibility="{x:Bind ActionsVisibility, Mode=OneWay}" AutomationProperties.Name="Mod actions" AutomationProperties.HelpText="{x:Bind Name}" ToolTipService.ToolTip="Mod actions">
-                                    <FontIcon Glyph="&#xE712;" FontSize="16" />
-                                    <Button.Flyout>
-                                        <MenuFlyout>
-                                            <MenuFlyoutItem Text="Open mod folder" Click="OpenModFolder_Click" Tag="{x:Bind}" IsEnabled="{x:Bind IsInstalled, Mode=OneWay}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" FontSize="16" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                            <MenuFlyoutSeparator />
-                                            <MenuFlyoutItem Text="Repair / reinstall" Click="InstallButton_Click" Tag="{x:Bind}" Visibility="{x:Bind RepairVisibility, Mode=OneWay}" IsEnabled="{x:Bind CanRepair, Mode=OneWay}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE90F;" FontSize="16" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                            <MenuFlyoutItem Text="Uninstall" Click="UninstallButton_Click" Tag="{x:Bind}" IsEnabled="{x:Bind IsInstalled, Mode=OneWay}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" FontSize="16" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="0" />
-                        <Setter Property="Margin" Value="0,0,0,4" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-            </ListView>
-            <TextBlock x:Name="EmptyLibraryText" Grid.Row="2" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Grid Grid.Row="2" Style="{StaticResource ListPanel}">
+                <ListView x:Name="ModsListView" ItemsSource="{x:Bind Mods}" ItemContainerStyle="{StaticResource ModListRow}" Padding="0" Background="Transparent" AutomationProperties.Name="Mod library" SelectionMode="None">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:ModLibraryItemViewModel">
+                            <Grid x:Name="LibraryItemRow" Padding="16,14" MinHeight="82" ColumnSpacing="16" BorderBrush="{ThemeResource RowDividerBrush}" BorderThickness="0,0,0,1">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="LibraryItemLayout">
+                                        <VisualState x:Name="NarrowItem">
+                                            <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryItemRow}" MaxWidth="720" /></VisualState.StateTriggers>
+                                            <VisualState.Setters>
+                                                <Setter Target="ItemIdentity.(Grid.ColumnSpan)" Value="3" />
+                                                <Setter Target="ItemDescription.(Grid.Row)" Value="1" />
+                                                <Setter Target="ItemDescription.(Grid.Column)" Value="0" />
+                                                <Setter Target="ItemDescription.(Grid.ColumnSpan)" Value="2" />
+                                                <Setter Target="ItemDescription.Margin" Value="0,8,0,0" />
+                                                <Setter Target="ItemStatus.(Grid.Row)" Value="1" />
+                                                <Setter Target="ItemStatus.Margin" Value="0,8,0,0" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="WideItem">
+                                            <VisualState.StateTriggers><ui:ElementWidthTrigger TargetElement="{Binding ElementName=LibraryItemRow}" MinWidth="720" /></VisualState.StateTriggers>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel x:Name="ItemIdentity" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Name}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="15" />
+                                    <TextBlock Text="{x:Bind DeveloperName}" ToolTipService.ToolTip="{x:Bind DeveloperName}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource SecondaryTextBrush}" />
+                                </StackPanel>
+                                <TextBlock x:Name="ItemDescription" Grid.Column="1" Text="{x:Bind Subtitle}" ToolTipService.ToolTip="{x:Bind Subtitle}" FontSize="14" Foreground="{ThemeResource SecondaryTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                <StackPanel x:Name="ItemStatus" Grid.Column="2" VerticalAlignment="Center" Spacing="4" MaxWidth="160">
+                                    <TextBlock Text="{x:Bind Version}" ToolTipService.ToolTip="{x:Bind Version}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{x:Bind InstalledText}" ToolTipService.ToolTip="{x:Bind InstalledText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" MinWidth="144" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="8">
+                                    <Button Content="{x:Bind ButtonText}" IsEnabled="{x:Bind IsButtonEnabled}" ToolTipService.ToolTip="{x:Bind ButtonText}" AutomationProperties.HelpText="{x:Bind Name}" Click="InstallButton_Click" Tag="{x:Bind}" MinWidth="96" MinHeight="32" />
+                                    <Button Style="{StaticResource IconAction}" Visibility="{x:Bind ActionsVisibility}" AutomationProperties.Name="Mod actions" AutomationProperties.HelpText="{x:Bind Name}" ToolTipService.ToolTip="Mod actions">
+                                        <FontIcon Glyph="&#xE712;" FontSize="16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="Open mod folder" Click="OpenModFolder_Click" Tag="{x:Bind}" IsEnabled="{x:Bind IsInstalled}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" FontSize="16" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem Text="Repair / reinstall" Click="InstallButton_Click" Tag="{x:Bind}" Visibility="{x:Bind RepairVisibility}" IsEnabled="{x:Bind CanRepair}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE90F;" FontSize="16" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Uninstall" Click="UninstallButton_Click" Tag="{x:Bind}" IsEnabled="{x:Bind IsInstalled}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" FontSize="16" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock x:Name="EmptyLibraryText" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Foreground="{ThemeResource SecondaryTextBrush}" />
+            </Grid>
         </Grid>
     </ContentControl>
 </Page>

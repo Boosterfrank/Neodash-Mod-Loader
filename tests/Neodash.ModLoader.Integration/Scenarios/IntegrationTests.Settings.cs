@@ -145,6 +145,8 @@ public sealed partial class IntegrationTests
         string settingsPath = Path.Combine(AppStorage.DirectoryPath, "settings.json");
         string[] invalidDocuments =
         [
+            """{"Installations":[{"Id":"x","Name":"x","Version":"1","GamePath":"C:/Game","FolderNames":["x"],"BackupDownloadUrl":"http://example.invalid/mod.zip"}]}""",
+            """{"Installations":[{"Id":"x","Name":"x","Version":"1","GamePath":"C:/Game","FolderNames":["x"],"BackupSha256":"invalid"}]}""",
             "{\"Installations\":[null]}",
             "{\"Installations\":[{\"Id\":\"x\",\"Name\":\"x\",\"Version\":\"1\",\"GamePath\":\"\",\"FolderNames\":null}]}",
             "{\"Installations\":[{\"Id\":\"x\",\"Name\":\"x\",\"Version\":\"1\",\"GamePath\":\"relative\",\"FolderNames\":[\"x\"]}]}"
